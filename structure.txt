@@ -1,0 +1,14 @@
+biosheet/
+├── index.html          ← Entry point
+├── styles/
+│   ├── base.css        ← Typography, colors, variables
+│   └── grid.css        ← Spreadsheet grid styles
+├── core/
+│   ├── grid.js         ← Cell engine, selection, navigation
+│   ├── formula.js      ← Formula parser (=SUM, =AVG, etc.)
+│   └── data.js         ← Import/export CSV, state management
+├── bio/
+│   ├── panel.js        ← Bio analysis panel UI
+│   └── stats.js        ← Shannon, HW, descriptive stats logic
+└── assets/
+    └── icons.svg       ← UI icons sprite
