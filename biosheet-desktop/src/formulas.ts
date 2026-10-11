@@ -86,6 +86,14 @@ export const FORMULA_CATALOG: FormulaDefinition[] = [
     equation: 'Tm = 81.5 + 16.6*log10([Na+]) + 0.41*(%GC) - 600/L',
     example: '=TM(B2, 0.05)',
   },
+  {
+    name: 'UNIPROT',
+    category: 'Genetics',
+    signature: '=UNIPROT(accession, [field])',
+    description: 'Lightweight UniProt database lookup: name, gene, length, mass, organism.',
+    equation: 'UniProtKB REST API (Cached locally, ~2 KB payload)',
+    example: '=UNIPROT("P04637", "name")',
+  },
 
   // Biostatistics
   {

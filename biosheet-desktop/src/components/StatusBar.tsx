@@ -1,7 +1,7 @@
 import React from 'react';
-import { SelectionRange, GridMap, AppTheme } from '../types';
+import { SelectionRange, GridMap, AppTheme, PrecisionMode } from '../types';
 import { coordToA1 } from '../engineClient';
-import { Activity } from 'lucide-react';
+import { Activity, Zap } from 'lucide-react';
 
 interface StatusBarProps {
   grid: GridMap;
@@ -10,6 +10,8 @@ interface StatusBarProps {
   engine: 'rust_kernel' | 'local_fallback';
   latencyMs: number;
   theme: AppTheme;
+  precisionMode: PrecisionMode;
+  onTogglePrecision: () => void;
 }
 
 export const StatusBar: React.FC<StatusBarProps> = ({
@@ -19,6 +21,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   engine,
   latencyMs,
   theme,
+  precisionMode,
+  onTogglePrecision,
 }) => {
   const isLight = theme === 'light';
 
@@ -42,6 +46,21 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   const mean = count > 0 ? sum / count : 0;
   const min = count > 0 ? Math.min(...selectedNums) : 0;
   const max = count > 0 ? Math.max(...selectedNums) : 0;
+
+  // Format helper based on precision mode
+  const formatNum = (val: number): string => {
+    if (precisionMode === 'ultra_21') {
+      if (Math.abs(val) >= 1e21 || (Math.abs(val) > 0 && Math.abs(val) < 1e-4)) {
+        return val.toPrecision(21);
+      }
+      const s = val.toPrecision(21);
+      return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
+    }
+    if (Math.abs(val) >= 1e15 || (Math.abs(val) > 0 && Math.abs(val) < 1e-4)) {
+      return val.toExponential(4);
+    }
+    return Number.isInteger(val) ? val.toString() : val.toFixed(4).replace(/\.?0+$/, '');
+  };
 
   // Shannon index on selection if multiple positive values
   let shannon: number | null = null;
@@ -88,20 +107,26 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <span>
               Sum:{' '}
               <strong className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
-                {sum.toFixed(3)}
+                {formatNum(sum)}
               </strong>
             </span>
             <span>
               Average:{' '}
               <strong className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
-                {mean.toFixed(3)}
+                {formatNum(mean)}
               </strong>
             </span>
             <span>
-              Min: <strong className={isLight ? 'text-slate-900' : 'text-slate-200'}>{min}</strong>
+              Min:{' '}
+              <strong className={isLight ? 'text-slate-900' : 'text-slate-200'}>
+                {formatNum(min)}
+              </strong>
             </span>
             <span>
-              Max: <strong className={isLight ? 'text-slate-900' : 'text-slate-200'}>{max}</strong>
+              Max:{' '}
+              <strong className={isLight ? 'text-slate-900' : 'text-slate-200'}>
+                {formatNum(max)}
+              </strong>
             </span>
             {shannon !== null && (
               <span>
@@ -116,21 +141,40 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       </div>
 
       {/* Latency & Precision Badge */}
-      <div className={`flex items-center gap-2 ${isLight ? 'text-slate-600' : 'text-slate-500'}`}>
-        <Activity className={`w-3 h-3 ${isLight ? 'text-emerald-600' : 'text-emerald-400'}`} />
-        <span>
-          Kernel:{' '}
-          <span className={`font-bold ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
-            {engine === 'rust_kernel' ? 'Rust Daemon (Neumaier Float64)' : 'Client Local'}
+      <div className="flex items-center gap-2.5">
+        <button
+          onClick={onTogglePrecision}
+          className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono border transition-all ${
+            precisionMode === 'ultra_21'
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-bold shadow-sm'
+              : isLight
+              ? 'bg-slate-100 hover:bg-slate-50 border-slate-300 text-slate-600'
+              : 'bg-slate-800 hover:bg-slate-750 border-slate-700 text-slate-400'
+          }`}
+          title="Toggle 21-Digit Ultra-Precision Mode (NASA / DNA Subatomic Spec)"
+        >
+          <Zap className={`w-3 h-3 ${precisionMode === 'ultra_21' ? 'text-emerald-400 fill-emerald-400' : 'text-slate-400'}`} />
+          <span>{precisionMode === 'ultra_21' ? '⚡ 21-Digits (Subatomic Spec)' : 'Standard f64 (17-Digits)'}</span>
+        </button>
+
+        <span className={isLight ? 'text-slate-400' : 'text-slate-600'}>•</span>
+
+        <div className={`flex items-center gap-1.5 ${isLight ? 'text-slate-600' : 'text-slate-500'}`}>
+          <Activity className={`w-3 h-3 ${isLight ? 'text-emerald-600' : 'text-emerald-400'}`} />
+          <span>
+            Kernel:{' '}
+            <span className={`font-bold ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
+              {engine === 'rust_kernel' ? 'Rust Daemon' : 'Client Local'}
+            </span>
           </span>
-        </span>
-        <span>•</span>
-        <span>
-          Latency:{' '}
-          <span className={`font-bold ${isLight ? 'text-slate-900' : 'text-slate-300'}`}>
-            {latencyMs} ms
+          <span>•</span>
+          <span>
+            Latency:{' '}
+            <span className={`font-bold ${isLight ? 'text-slate-900' : 'text-slate-300'}`}>
+              {latencyMs} ms
+            </span>
           </span>
-        </span>
+        </div>
       </div>
     </footer>
   );

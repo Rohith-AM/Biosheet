@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { GridMap, SelectionRange, AppTheme } from './types';
+import { GridMap, SelectionRange, AppTheme, PrecisionMode } from './types';
 import { Toolbar } from './components/Toolbar';
 import { FormulaBar } from './components/FormulaBar';
 import { SpreadsheetGrid } from './components/SpreadsheetGrid';
@@ -20,19 +20,29 @@ export const App: React.FC = () => {
   const [engine, setEngine] = useState<'rust_kernel' | 'local_fallback'>('rust_kernel');
   const [latencyMs, setLatencyMs] = useState<number>(0.15);
   const [theme, setTheme] = useState<AppTheme>('dark');
+  const [precisionMode, setPrecisionMode] = useState<PrecisionMode>('standard_17');
   const [isChartOpen, setIsChartOpen] = useState(false);
 
-  const runRecalc = useCallback(async (currentGrid: GridMap) => {
-    const res = await recalculateGrid(currentGrid);
-    setGrid(res.updatedGrid);
-    setEngine(res.engine);
-    setLatencyMs(res.latencyMs);
-  }, []);
+  const runRecalc = useCallback(
+    async (currentGrid: GridMap, mode: PrecisionMode = precisionMode) => {
+      const res = await recalculateGrid(currentGrid, mode);
+      setGrid(res.updatedGrid);
+      setEngine(res.engine);
+      setLatencyMs(res.latencyMs);
+    },
+    [precisionMode]
+  );
 
   // Initial calculation pass on load
   useEffect(() => {
-    runRecalc(grid);
+    runRecalc(grid, precisionMode);
   }, []);
+
+  const handleTogglePrecision = () => {
+    const nextMode: PrecisionMode = precisionMode === 'standard_17' ? 'ultra_21' : 'standard_17';
+    setPrecisionMode(nextMode);
+    runRecalc(grid, nextMode);
+  };
 
   const handleUpdateCell = async (coord: string, raw: string) => {
     const nextGrid = {
@@ -44,7 +54,7 @@ export const App: React.FC = () => {
       },
     };
     setGrid(nextGrid);
-    await runRecalc(nextGrid);
+    await runRecalc(nextGrid, precisionMode);
   };
 
   const handleLoadPreset = async (presetId: string) => {
@@ -52,7 +62,7 @@ export const App: React.FC = () => {
     if (preset) {
       setGrid(preset.data);
       setActiveCell('B2');
-      await runRecalc(preset.data);
+      await runRecalc(preset.data, precisionMode);
     }
   };
 
@@ -60,6 +70,58 @@ export const App: React.FC = () => {
     setGrid({});
     setActiveCell('A1');
     setSelectionRange(null);
+  };
+
+  // Export full project as native .biosheet format (JSON containing formulas & graph state)
+  const handleExportBiosheet = () => {
+    const project = {
+      app: 'BioSheet',
+      version: '2.0',
+      format: 'biosheet',
+      exportedAt: new Date().toISOString(),
+      precisionMode,
+      activeCell,
+      selectionRange,
+      grid,
+    };
+    const blob = new Blob([JSON.stringify(project, null, 2)], {
+      type: 'application/json;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `experiment_${new Date().toISOString().slice(0, 10)}.biosheet`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Import native .biosheet project file
+  const handleImportBiosheet = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      try {
+        const data = JSON.parse(evt.target?.result as string);
+        if (data.grid && typeof data.grid === 'object') {
+          const nextGrid = data.grid;
+          const nextMode: PrecisionMode = data.precisionMode || 'standard_17';
+          setGrid(nextGrid);
+          setPrecisionMode(nextMode);
+          if (data.activeCell) setActiveCell(data.activeCell);
+          if (data.selectionRange) setSelectionRange(data.selectionRange);
+          await runRecalc(nextGrid, nextMode);
+        } else {
+          alert('Invalid .biosheet project format');
+        }
+      } catch {
+        alert('Failed to parse .biosheet project file');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleExportCsv = () => {
@@ -127,9 +189,10 @@ export const App: React.FC = () => {
       }
 
       setGrid(nextGrid);
-      await runRecalc(nextGrid);
+      await runRecalc(nextGrid, precisionMode);
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   const activeCellData = grid[activeCell];
@@ -145,15 +208,19 @@ export const App: React.FC = () => {
       <Toolbar
         onLoadPreset={handleLoadPreset}
         onClear={handleClear}
-        onRecalculate={() => runRecalc(grid)}
+        onRecalculate={() => runRecalc(grid, precisionMode)}
         onOpenChart={() => setIsChartOpen(true)}
         onExportCsv={handleExportCsv}
         onImportCsv={handleImportCsv}
+        onExportBiosheet={handleExportBiosheet}
+        onImportBiosheet={handleImportBiosheet}
         onInsertFormula={(syntax) => handleUpdateCell(activeCell, syntax)}
         engine={engine}
         latencyMs={latencyMs}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        precisionMode={precisionMode}
+        onTogglePrecision={handleTogglePrecision}
       />
 
       {/* Formula Bar with Autocomplete */}
@@ -169,7 +236,7 @@ export const App: React.FC = () => {
             },
           }));
         }}
-        onSubmit={() => runRecalc(grid)}
+        onSubmit={() => runRecalc(grid, precisionMode)}
         theme={theme}
       />
 
@@ -182,6 +249,7 @@ export const App: React.FC = () => {
         selectionRange={selectionRange}
         onSelectRange={setSelectionRange}
         theme={theme}
+        precisionMode={precisionMode}
       />
 
       {/* Bottom Aggregation & Precision Status Bar */}
@@ -192,6 +260,8 @@ export const App: React.FC = () => {
         engine={engine}
         latencyMs={latencyMs}
         theme={theme}
+        precisionMode={precisionMode}
+        onTogglePrecision={handleTogglePrecision}
       />
 
       {/* Scientific Plot Visualizer Modal */}

@@ -24,3 +24,5 @@ export interface FormulaDefinition {
 }
 
 export type AppTheme = 'dark' | 'light';
+
+export type PrecisionMode = 'standard_17' | 'ultra_21';

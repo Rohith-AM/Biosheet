@@ -1,4 +1,4 @@
-import { GridMap } from './types';
+import { GridMap, PrecisionMode } from './types';
 
 const API_BASE = 'http://127.0.0.1:4567/api';
 
@@ -60,6 +60,49 @@ export function expandRange(c1: string, c2: string): string[] {
   return coords;
 }
 
+/// In-memory cache for UniProt database entries (~2KB JSON per entry)
+const uniprotCache = new Map<string, Record<string, string | number>>();
+
+export async function fetchUniProtSummary(
+  accession: string
+): Promise<Record<string, string | number>> {
+  const acc = accession.trim().toUpperCase().replace(/["']/g, '');
+  if (uniprotCache.has(acc)) {
+    return uniprotCache.get(acc)!;
+  }
+  try {
+    const res = await fetch(`https://rest.uniprot.org/uniprotkb/${acc}.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const proteinName =
+      data.proteinDescription?.recommendedName?.fullName?.value ||
+      data.proteinDescription?.submissionNames?.[0]?.fullName?.value ||
+      data.uniProtkbId ||
+      acc;
+    const gene = data.genes?.[0]?.geneName?.value || 'N/A';
+    const organism = data.organism?.scientificName || 'N/A';
+    const length = data.sequence?.length || 0;
+    const massDa = data.sequence?.molWeight || 0;
+    const massKda = Math.round((massDa / 1000) * 100) / 100;
+
+    const summary: Record<string, string | number> = {
+      name: proteinName,
+      gene,
+      organism,
+      length,
+      mass_da: massDa,
+      mass_kda: massKda,
+      mass: massKda,
+    };
+    uniprotCache.set(acc, summary);
+    return summary;
+  } catch (err: any) {
+    const errObj = { error: `#ERROR! ${err.message || 'UniProt failed'}` };
+    uniprotCache.set(acc, errObj as any);
+    return errObj as any;
+  }
+}
+
 /// Checks if Rust native scientific daemon is active
 export async function checkKernelHealth(): Promise<boolean> {
   try {
@@ -70,12 +113,51 @@ export async function checkKernelHealth(): Promise<boolean> {
   }
 }
 
+export function formatScientificNumber(
+  val: number,
+  precisionMode: PrecisionMode = 'standard_17'
+): string {
+  if (precisionMode === 'ultra_21') {
+    if (Math.abs(val) >= 1e21 || (Math.abs(val) < 1e-4 && val !== 0)) {
+      return val.toPrecision(21);
+    }
+    const s = val.toPrecision(21);
+    return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
+  }
+
+  // Standard mode
+  if (Math.abs(val) >= 1e15 || (Math.abs(val) < 1e-4 && val !== 0)) {
+    return val.toExponential(4);
+  }
+  if (Number.isInteger(val)) {
+    return val.toString();
+  }
+  return Number(val.toFixed(4)).toString();
+}
+
 /// Recalculates the entire spreadsheet grid via Rust backend or local client fallback
-export async function recalculateGrid(grid: GridMap): Promise<RecalcResult> {
+export async function recalculateGrid(
+  grid: GridMap,
+  precisionMode: PrecisionMode = 'standard_17'
+): Promise<RecalcResult> {
   const start = performance.now();
 
   const formulas: Record<string, string> = {};
   const raw_values: Record<string, string> = {};
+
+  // Pre-fetch any UniProt lookups asynchronously in parallel
+  const uniprotFetches: Promise<any>[] = [];
+  for (const cell of Object.values(grid)) {
+    if (cell.raw.startsWith('=')) {
+      const match = cell.raw.match(/UNIPROT\s*\(\s*["']?([A-Z0-9_]+)["']?/i);
+      if (match) {
+        uniprotFetches.push(fetchUniProtSummary(match[1]));
+      }
+    }
+  }
+  if (uniprotFetches.length > 0) {
+    await Promise.allSettled(uniprotFetches);
+  }
 
   for (const [key, cell] of Object.entries(grid)) {
     if (cell.raw.startsWith('=')) {
@@ -103,13 +185,32 @@ export async function recalculateGrid(grid: GridMap): Promise<RecalcResult> {
         updated[key] = {
           ...updated[key],
           numericValue: numVal,
-          value: formatScientificNumber(numVal),
+          value: formatScientificNumber(numVal, precisionMode),
           error: undefined,
         };
       }
 
-      // Apply errors
+      // Apply errors or resolve UniProt client functions if unhandled by pure Rust float DAG
       for (const [key, errMsg] of Object.entries(data.errors as Record<string, string>)) {
+        const rawFormula = formulas[key] || '';
+        const match = rawFormula.match(/UNIPROT\s*\(\s*["']?([A-Z0-9_]+)["']?(?:\s*,\s*["']?([A-Z_]+)["']?)?\s*\)/i);
+        if (match) {
+          const acc = match[1].toUpperCase();
+          const field = (match[2] || 'name').toLowerCase();
+          const info = uniprotCache.get(acc);
+          if (info && !info.error) {
+            const val = info[field] ?? info.name ?? 'N/A';
+            const num = typeof val === 'number' ? val : parseFloat(String(val));
+            updated[key] = {
+              ...updated[key],
+              value: String(val),
+              numericValue: isNaN(num) ? undefined : num,
+              error: undefined,
+            };
+            continue;
+          }
+        }
+
         updated[key] = {
           ...updated[key],
           value: errMsg,
@@ -128,7 +229,7 @@ export async function recalculateGrid(grid: GridMap): Promise<RecalcResult> {
   const updated: GridMap = { ...grid };
   for (const [key, cell] of Object.entries(grid)) {
     if (cell.raw.startsWith('=')) {
-      const evaluated = clientEvaluate(cell.raw, updated);
+      const evaluated = clientEvaluate(cell.raw, updated, precisionMode);
       updated[key] = {
         ...cell,
         value: evaluated.display,
@@ -149,24 +250,30 @@ export async function recalculateGrid(grid: GridMap): Promise<RecalcResult> {
   return { updatedGrid: updated, engine: 'local_fallback', latencyMs };
 }
 
-function formatScientificNumber(val: number): string {
-  if (Math.abs(val) < 1e-4 && val !== 0) {
-    return val.toExponential(4);
-  }
-  if (Number.isInteger(val)) {
-    return val.toString();
-  }
-  return Number(val.toFixed(4)).toString();
-}
-
 function clientEvaluate(
   formula: string,
-  grid: GridMap
+  grid: GridMap,
+  precisionMode: PrecisionMode = 'standard_17'
 ): { display: string; num?: number; error?: string } {
   try {
     const text = formula.slice(1).trim();
 
-    // Check functions
+    // Check UNIPROT function
+    const uniMatch = text.match(/^UNIPROT\s*\(\s*["']?([A-Z0-9_]+)["']?(?:\s*,\s*["']?([A-Z_]+)["']?)?\s*\)$/i);
+    if (uniMatch) {
+      const acc = uniMatch[1].toUpperCase();
+      const field = (uniMatch[2] || 'name').toLowerCase();
+      const info = uniprotCache.get(acc);
+      if (info) {
+        if (info.error) return { display: String(info.error), error: String(info.error) };
+        const val = info[field] ?? info.name ?? 'N/A';
+        const num = typeof val === 'number' ? val : parseFloat(String(val));
+        return { display: String(val), num: isNaN(num) ? undefined : num };
+      }
+      return { display: 'Loading UniProt...' };
+    }
+
+    // Check general functions
     const funcMatch = text.match(/^([A-Z_]+)\((.*)\)$/i);
     if (funcMatch) {
       const funcName = funcMatch[1].toUpperCase();
@@ -180,8 +287,6 @@ function clientEvaluate(
           const cell = grid[c];
           if (cell && cell.numericValue !== undefined && !isNaN(cell.numericValue)) {
             nums.push(cell.numericValue);
-          } else if (cell && !isNaN(parseFloat(cell.raw))) {
-            nums.push(parseFloat(cell.raw));
           }
         }
         return nums;
@@ -196,56 +301,39 @@ function clientEvaluate(
 
       if (funcName === 'SUM') {
         const nums = getRangeNumbers(argsRaw[0]);
-        const sum = nums.reduce((a, b) => a + b, 0);
-        return { display: formatScientificNumber(sum), num: sum };
+        const s = nums.reduce((a, b) => a + b, 0);
+        return { display: formatScientificNumber(s, precisionMode), num: s };
       }
 
-      if (funcName === 'AVERAGE' || funcName === 'MEAN') {
+      if (funcName === 'MEAN' || funcName === 'AVERAGE') {
         const nums = getRangeNumbers(argsRaw[0]);
         if (nums.length === 0) return { display: '0', num: 0 };
-        const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
-        return { display: formatScientificNumber(avg), num: avg };
+        const m = nums.reduce((a, b) => a + b, 0) / nums.length;
+        return { display: formatScientificNumber(m, precisionMode), num: m };
       }
 
       if (funcName === 'SHANNON') {
         const nums = getRangeNumbers(argsRaw[0]).filter((x) => x > 0);
-        const total = nums.reduce((a, b) => a + b, 0);
-        if (total <= 0) return { display: '0', num: 0 };
+        const tot = nums.reduce((a, b) => a + b, 0);
+        if (tot === 0) return { display: '0', num: 0 };
         let h = 0;
         for (const n of nums) {
-          const p = n / total;
+          const p = n / tot;
           h -= p * Math.log(p);
         }
-        return { display: formatScientificNumber(h), num: h };
+        return { display: formatScientificNumber(h, precisionMode), num: h };
       }
 
       if (funcName === 'SIMPSON') {
         const nums = getRangeNumbers(argsRaw[0]).filter((x) => x > 0);
-        const total = nums.reduce((a, b) => a + b, 0);
-        if (total <= 1) return { display: '0', num: 0 };
-        let num = 0;
-        for (const n of nums) num += n * (n - 1);
-        const d = 1 - num / (total * (total - 1));
-        return { display: formatScientificNumber(d), num: d };
-      }
-
-      if (funcName === 'RICHNESS') {
-        const nums = getRangeNumbers(argsRaw[0]).filter((x) => x > 0);
-        return { display: nums.length.toString(), num: nums.length };
-      }
-
-      if (funcName === 'EVENNESS') {
-        const nums = getRangeNumbers(argsRaw[0]).filter((x) => x > 0);
-        const s = nums.length;
-        if (s <= 1) return { display: '1', num: 1 };
-        const total = nums.reduce((a, b) => a + b, 0);
-        let h = 0;
+        const N = nums.reduce((a, b) => a + b, 0);
+        if (N <= 1) return { display: '0', num: 0 };
+        let numerator = 0;
         for (const n of nums) {
-          const p = n / total;
-          h -= p * Math.log(p);
+          numerator += n * (n - 1);
         }
-        const j = h / Math.log(s);
-        return { display: formatScientificNumber(j), num: j };
+        const d = 1 - numerator / (N * (N - 1));
+        return { display: formatScientificNumber(d, precisionMode), num: d };
       }
 
       if (funcName === 'MICHAELIS') {
@@ -253,7 +341,7 @@ function clientEvaluate(
         const vmax = getArgVal(argsRaw[1]);
         const km = getArgVal(argsRaw[2]);
         const v = (vmax * s) / (km + s);
-        return { display: formatScientificNumber(v), num: v };
+        return { display: formatScientificNumber(v, precisionMode), num: v };
       }
 
       if (funcName === 'GC_CONTENT') {
@@ -263,7 +351,7 @@ function clientEvaluate(
         let gc = 0;
         for (const ch of seq) if (ch === 'G' || ch === 'C') gc++;
         const pct = (gc / seq.length) * 100;
-        return { display: formatScientificNumber(pct) + '%', num: pct };
+        return { display: formatScientificNumber(pct, precisionMode) + '%', num: pct };
       }
 
       if (funcName === 'TM') {
@@ -276,13 +364,13 @@ function clientEvaluate(
             if (ch === 'G' || ch === 'C') gc++;
           }
           const tm = 2 * at + 4 * gc;
-          return { display: formatScientificNumber(tm) + ' °C', num: tm };
+          return { display: formatScientificNumber(tm, precisionMode) + ' °C', num: tm };
         }
         let gc = 0;
         for (const ch of seq) if (ch === 'G' || ch === 'C') gc++;
         const gcPct = (gc / seq.length) * 100;
         const tm = 81.5 + 16.6 * Math.log10(0.05) + 0.41 * gcPct - 600 / seq.length;
-        return { display: formatScientificNumber(tm) + ' °C', num: tm };
+        return { display: formatScientificNumber(tm, precisionMode) + ' °C', num: tm };
       }
     }
 
@@ -299,7 +387,7 @@ function clientEvaluate(
     // Safe mathematical evaluate
     const result = Function(`"use strict"; return (${expr})`)();
     if (typeof result === 'number' && !isNaN(result)) {
-      return { display: formatScientificNumber(result), num: result };
+      return { display: formatScientificNumber(result, precisionMode), num: result };
     }
     return { display: String(result) };
   } catch (err: any) {

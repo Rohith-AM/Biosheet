@@ -10,10 +10,13 @@ import {
   Sun,
   Moon,
   LineChart,
+  Save,
+  FolderOpen,
+  Zap,
 } from 'lucide-react';
 import { PRESETS } from '../presets';
 import { FORMULA_CATALOG } from '../formulas';
-import { AppTheme } from '../types';
+import { AppTheme, PrecisionMode } from '../types';
 
 interface ToolbarProps {
   onLoadPreset: (id: string) => void;
@@ -22,11 +25,15 @@ interface ToolbarProps {
   onOpenChart: () => void;
   onExportCsv: () => void;
   onImportCsv: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onExportBiosheet: () => void;
+  onImportBiosheet: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onInsertFormula: (syntax: string) => void;
   engine: 'rust_kernel' | 'local_fallback';
   latencyMs: number;
   theme: AppTheme;
   onToggleTheme: () => void;
+  precisionMode: PrecisionMode;
+  onTogglePrecision: () => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -36,11 +43,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onOpenChart,
   onExportCsv,
   onImportCsv,
+  onExportBiosheet,
+  onImportBiosheet,
   onInsertFormula,
   engine,
   latencyMs,
   theme,
   onToggleTheme,
+  precisionMode,
+  onTogglePrecision,
 }) => {
   const [showFormulaCatalog, setShowFormulaCatalog] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -93,7 +104,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               defaultValue=""
             >
               <option value="" disabled>
-                📂 Load Scientific Dataset...
+                📂 Load Dataset Preset...
               </option>
               {PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -121,6 +132,33 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
         {/* Right Action Icons & Engine Status */}
         <div className="flex items-center gap-2">
+          {/* Native .biosheet Project Save & Open */}
+          <button
+            onClick={onExportBiosheet}
+            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded font-medium border transition-colors ${
+              isLight
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-sm'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600 shadow-sm'
+            }`}
+            title="Save complete project as native .biosheet file (preserves formulas & DAG)"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Save .biosheet</span>
+          </button>
+
+          <label
+            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border cursor-pointer transition-colors ${
+              isLight
+                ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+            }`}
+            title="Open an existing .biosheet project file"
+          >
+            <FolderOpen className="w-3.5 h-3.5 text-amber-500" />
+            <span>Open .biosheet</span>
+            <input type="file" accept=".biosheet,.json" onChange={onImportBiosheet} className="hidden" />
+          </label>
+
           {/* Theme Toggle Button */}
           <button
             onClick={onToggleTheme}
@@ -144,29 +182,47 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             )}
           </button>
 
+          {/* 21-Digit Precision Quick Toggle */}
+          <button
+            onClick={onTogglePrecision}
+            className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border transition-colors ${
+              precisionMode === 'ultra_21'
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-bold shadow-sm'
+                : isLight
+                ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+            }`}
+            title="Toggle 21-Digit Ultra Precision (NASA / DNA Subatomic Spec)"
+          >
+            <Zap className={`w-3.5 h-3.5 ${precisionMode === 'ultra_21' ? 'text-emerald-400 fill-emerald-400' : 'text-slate-400'}`} />
+            <span>{precisionMode === 'ultra_21' ? '21-Digits' : '17-Digits'}</span>
+          </button>
+
+          {/* CSV File Actions */}
           <label
-            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border cursor-pointer transition-colors ${
+            className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded border cursor-pointer transition-colors ${
               isLight
                 ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
                 : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
             }`}
+            title="Import CSV"
           >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Import CSV</span>
+            <Upload className="w-3 h-3" />
+            <span>CSV</span>
             <input type="file" accept=".csv,.tsv" onChange={onImportCsv} className="hidden" />
           </label>
 
           <button
             onClick={onExportCsv}
-            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border transition-colors ${
+            className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded border transition-colors ${
               isLight
                 ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
                 : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
             }`}
             title="Export CSV"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
+            <Download className="w-3 h-3" />
+            <span>CSV</span>
           </button>
 
           <button
@@ -197,7 +253,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
           <button
             onClick={onClear}
-            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border transition-colors ${
+            className={`flex items-center gap-1.5 text-xs px-2 py-1.5 rounded border transition-colors ${
               isLight
                 ? 'bg-slate-100 hover:bg-rose-50 border-slate-300 hover:border-rose-300 text-slate-600 hover:text-rose-600'
                 : 'bg-slate-800 hover:bg-rose-950 border-slate-700 hover:border-rose-800 text-slate-400 hover:text-rose-300'

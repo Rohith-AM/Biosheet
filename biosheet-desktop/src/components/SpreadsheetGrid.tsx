@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { GridMap, SelectionRange, AppTheme } from '../types';
+import { GridMap, SelectionRange, AppTheme, PrecisionMode } from '../types';
 import { colToLetter, coordToA1 } from '../engineClient';
 
 interface SpreadsheetGridProps {
@@ -10,6 +10,7 @@ interface SpreadsheetGridProps {
   selectionRange: SelectionRange | null;
   onSelectRange: (range: SelectionRange | null) => void;
   theme: AppTheme;
+  precisionMode?: PrecisionMode;
 }
 
 const TOTAL_COLS = 26; // A through Z
@@ -23,6 +24,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
   selectionRange,
   onSelectRange,
   theme,
+  precisionMode = 'standard_17',
 }) => {
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
@@ -291,9 +293,21 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                           ? 'text-slate-800 text-left'
                           : 'text-slate-200 text-left'
                       }`}
-                      title={cell?.raw}
+                      title={
+                        cell
+                          ? `${cell.raw}${
+                              typeof cell.numericValue === 'number'
+                                ? `\nExact (21-Digit): ${cell.numericValue.toPrecision(21)}`
+                                : ''
+                            }`
+                          : ''
+                      }
                     >
-                      {cell ? cell.value : ''}
+                      {cell
+                        ? precisionMode === 'ultra_21' && typeof cell.numericValue === 'number'
+                          ? cell.numericValue.toPrecision(21)
+                          : cell.value
+                        : ''}
                     </span>
                   )}
 
