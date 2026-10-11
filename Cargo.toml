@@ -1,6 +1,6 @@
 [workspace]
 members = [
-    "biosheet-core",
+    "biosheet-core", "biosheet-native",
     "biosheet-server",
 ]
 resolver = "2"
