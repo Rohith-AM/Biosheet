@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "biosheet-core",
+    "biosheet-server",
+]
+resolver = "2"

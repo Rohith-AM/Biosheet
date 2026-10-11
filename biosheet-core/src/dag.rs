@@ -254,6 +254,54 @@ impl DependencyGraph {
 
         order
     }
+
+    /// Returns topological evaluation order of all defined formula cells in the graph.
+    pub fn topological_order(&self) -> Vec<CellCoord> {
+        let all_targets: HashSet<CellCoord> = self.dependencies.keys().copied().collect();
+        if all_targets.is_empty() {
+            return Vec::new();
+        }
+
+        let mut in_degree: HashMap<CellCoord, usize> = HashMap::new();
+        for &node in &all_targets {
+            in_degree.insert(node, 0);
+        }
+
+        for &node in &all_targets {
+            if let Some(deps) = self.dependencies.get(&node) {
+                for dep in deps {
+                    if all_targets.contains(dep) {
+                        *in_degree.get_mut(&node).unwrap() += 1;
+                    }
+                }
+            }
+        }
+
+        let mut ready: VecDeque<CellCoord> = in_degree
+            .iter()
+            .filter(|(_, &deg)| deg == 0)
+            .map(|(&node, _)| node)
+            .collect();
+
+        let mut order = Vec::new();
+        while let Some(node) = ready.pop_front() {
+            order.push(node);
+            if let Some(children) = self.dependents.get(&node) {
+                for child in children {
+                    if all_targets.contains(child) {
+                        if let Some(deg) = in_degree.get_mut(child) {
+                            *deg -= 1;
+                            if *deg == 0 {
+                                ready.push_back(*child);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        order
+    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,24 @@
+export interface CellData {
+  raw: string;           // The text entered by the user (e.g. "=SHANNON(A1:A10)" or "42.5")
+  value: string;         // The displayed string value
+  numericValue?: number; // Numeric value if evaluable
+  error?: string;        // Error code if any (#CYCLE!, #ERROR!, etc.)
+}
+
+export type GridMap = Record<string, CellData>;
+
+export interface SelectionRange {
+  startCol: number;
+  startRow: number;
+  endCol: number;
+  endRow: number;
+}
+
+export interface FormulaDefinition {
+  name: string;
+  category: 'Ecology' | 'Biochemistry' | 'Genetics' | 'Biostatistics' | 'Pharmacology' | 'Math';
+  signature: string;
+  description: string;
+  equation: string;
+  example: string;
+}
