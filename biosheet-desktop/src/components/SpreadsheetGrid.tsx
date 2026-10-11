@@ -139,7 +139,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             className={`w-12 h-7 flex items-center justify-center border-r text-[10px] font-bold sticky left-0 z-30 select-none ${
               isLight
                 ? 'bg-slate-200 border-slate-300 text-slate-500'
-                : 'bg-slate-900 border-slate-700 text-slate-400'
+                : 'bg-slate-900 border-slate-800 text-slate-400'
             }`}
           >
             #
@@ -154,7 +154,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
               )} h-7 flex items-center justify-center border-r text-[11px] font-bold select-none ${
                 isLight
                   ? 'bg-slate-200 border-slate-300 text-slate-700'
-                  : 'bg-slate-900 border-slate-700 text-slate-300'
+                  : 'bg-slate-900 border-slate-800 text-slate-400'
               }`}
             >
               {colToLetter(colIdx)}
@@ -169,7 +169,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             className={`flex ${
               isLight
                 ? 'hover:bg-slate-50'
-                : 'hover:bg-slate-900/40'
+                : 'hover:bg-slate-900/30'
             }`}
           >
             {/* Sticky Row Number Column */}
@@ -177,7 +177,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
               className={`w-12 h-7 flex items-center justify-center border-r border-b text-[10px] font-bold sticky left-0 z-10 select-none ${
                 isLight
                   ? 'bg-slate-150 border-slate-300 text-slate-600'
-                  : 'bg-slate-900 border-slate-700 text-slate-400'
+                  : 'bg-slate-900 border-slate-800 text-slate-400'
               }`}
             >
               {rowIdx + 1}
@@ -210,20 +210,19 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                     colIdx
                   )} h-7 px-2 flex items-center border-r border-b text-xs overflow-hidden relative cursor-cell transition-all ${
                     isLight
-                      ? 'border-slate-300 bg-white'
-                      : 'border-slate-750/70 bg-slate-925'
+                      ? 'border-slate-200 bg-white'
+                      : 'border-white/[0.08] bg-[#090d19]'
                   } ${
                     isActive
                       ? isLight
-                        ? 'ring-2 ring-emerald-600 bg-emerald-50 z-10'
-                        : 'ring-2 ring-emerald-400 bg-emerald-950/40 z-10'
+                        ? 'ring-2 ring-emerald-600 bg-emerald-50/70 z-10'
+                        : 'ring-1.5 ring-emerald-400 bg-emerald-950/40 z-10'
                       : inSelection
                       ? isLight
-                        ? 'bg-emerald-100/60'
-                        : 'bg-emerald-950/30'
+                        ? 'bg-emerald-100/50'
+                        : 'bg-emerald-950/25'
                       : ''
                   }`}
-                  style={!isLight ? { backgroundColor: isActive ? '#064e3b33' : '#0a0f1d' } : undefined}
                 >
                   {isEditing ? (
                     <input
