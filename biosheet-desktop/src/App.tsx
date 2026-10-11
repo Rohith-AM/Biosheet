@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { GridMap, SelectionRange } from './types';
+import { GridMap, SelectionRange, AppTheme } from './types';
 import { Toolbar } from './components/Toolbar';
 import { FormulaBar } from './components/FormulaBar';
 import { SpreadsheetGrid } from './components/SpreadsheetGrid';
@@ -18,6 +18,7 @@ export const App: React.FC = () => {
   });
   const [engine, setEngine] = useState<'rust_kernel' | 'local_fallback'>('rust_kernel');
   const [latencyMs, setLatencyMs] = useState<number>(0.15);
+  const [theme, setTheme] = useState<AppTheme>('dark');
 
   const runRecalc = useCallback(async (currentGrid: GridMap) => {
     const res = await recalculateGrid(currentGrid);
@@ -133,7 +134,11 @@ export const App: React.FC = () => {
   const formulaBarValue = activeCellData ? activeCellData.raw : '';
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 font-sans overflow-hidden">
+    <div
+      className={`flex flex-col h-screen w-screen font-sans overflow-hidden transition-colors ${
+        theme === 'light' ? 'bg-white text-slate-900' : 'bg-slate-950 text-slate-100'
+      }`}
+    >
       {/* Top Scientific Toolbar */}
       <Toolbar
         onLoadPreset={handleLoadPreset}
@@ -144,6 +149,8 @@ export const App: React.FC = () => {
         onInsertFormula={(syntax) => handleUpdateCell(activeCell, syntax)}
         engine={engine}
         latencyMs={latencyMs}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
       {/* Formula Bar with Autocomplete */}
@@ -160,6 +167,7 @@ export const App: React.FC = () => {
           }));
         }}
         onSubmit={() => runRecalc(grid)}
+        theme={theme}
       />
 
       {/* Interactive Spreadsheet Canvas Grid */}
@@ -170,6 +178,7 @@ export const App: React.FC = () => {
         onUpdateCell={handleUpdateCell}
         selectionRange={selectionRange}
         onSelectRange={setSelectionRange}
+        theme={theme}
       />
 
       {/* Bottom Aggregation & Precision Status Bar */}
@@ -179,6 +188,7 @@ export const App: React.FC = () => {
         activeCell={activeCell}
         engine={engine}
         latencyMs={latencyMs}
+        theme={theme}
       />
     </div>
   );

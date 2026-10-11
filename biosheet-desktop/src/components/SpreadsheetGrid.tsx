@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { GridMap, SelectionRange } from '../types';
+import { GridMap, SelectionRange, AppTheme } from '../types';
 import { colToLetter, coordToA1 } from '../engineClient';
 
 interface SpreadsheetGridProps {
@@ -9,6 +9,7 @@ interface SpreadsheetGridProps {
   onUpdateCell: (coord: string, raw: string) => void;
   selectionRange: SelectionRange | null;
   onSelectRange: (range: SelectionRange | null) => void;
+  theme: AppTheme;
 }
 
 const TOTAL_COLS = 26; // A through Z
@@ -21,11 +22,18 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
   onUpdateCell,
   selectionRange,
   onSelectRange,
+  theme,
 }) => {
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   const [dragStart, setDragStart] = useState<{ col: number; row: number } | null>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
+
+  const isLight = theme === 'light';
+
+  const getColWidthClass = (colIdx: number) => {
+    return colIdx === 0 ? 'w-64 min-w-[16rem]' : 'w-36 min-w-[9rem]';
+  };
 
   const handleCellClick = (col: number, row: number, e: React.MouseEvent) => {
     const key = coordToA1(col, row);
@@ -113,18 +121,41 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
       ref={gridContainerRef}
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="flex-1 overflow-auto bg-slate-950 outline-none select-none relative font-mono text-xs"
+      className={`flex-1 overflow-auto outline-none select-none relative font-mono text-xs transition-colors ${
+        isLight ? 'bg-slate-100 text-slate-900' : 'bg-slate-950 text-slate-100'
+      }`}
     >
       <div className="inline-block min-w-full">
         {/* Column Headers Row */}
-        <div className="flex sticky top-0 z-20 bg-slate-900 border-b border-slate-800">
-          <div className="w-12 h-6 flex items-center justify-center bg-slate-900 border-r border-slate-800 text-[10px] text-slate-500 font-bold sticky left-0 z-30">
+        <div
+          className={`flex sticky top-0 z-20 border-b transition-colors ${
+            isLight
+              ? 'bg-slate-200 border-slate-300'
+              : 'bg-slate-900 border-slate-700 shadow-sm'
+          }`}
+        >
+          {/* Top-Left Corner Cell */}
+          <div
+            className={`w-12 h-7 flex items-center justify-center border-r text-[10px] font-bold sticky left-0 z-30 select-none ${
+              isLight
+                ? 'bg-slate-200 border-slate-300 text-slate-500'
+                : 'bg-slate-900 border-slate-700 text-slate-400'
+            }`}
+          >
             #
           </div>
+
+          {/* Column Header Letters */}
           {Array.from({ length: TOTAL_COLS }).map((_, colIdx) => (
             <div
               key={colIdx}
-              className="w-28 h-6 flex items-center justify-center bg-slate-900 border-r border-slate-800 text-[11px] font-bold text-slate-400 select-none"
+              className={`${getColWidthClass(
+                colIdx
+              )} h-7 flex items-center justify-center border-r text-[11px] font-bold select-none ${
+                isLight
+                  ? 'bg-slate-200 border-slate-300 text-slate-700'
+                  : 'bg-slate-900 border-slate-700 text-slate-300'
+              }`}
             >
               {colToLetter(colIdx)}
             </div>
@@ -133,13 +164,26 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
 
         {/* Data Rows */}
         {Array.from({ length: TOTAL_ROWS }).map((_, rowIdx) => (
-          <div key={rowIdx} className="flex border-b border-slate-900 hover:bg-slate-900/30">
-            {/* Sticky Row Number */}
-            <div className="w-12 h-6 flex items-center justify-center bg-slate-900 border-r border-slate-800 text-[10px] text-slate-500 font-semibold sticky left-0 z-10 select-none">
+          <div
+            key={rowIdx}
+            className={`flex ${
+              isLight
+                ? 'hover:bg-slate-50'
+                : 'hover:bg-slate-900/40'
+            }`}
+          >
+            {/* Sticky Row Number Column */}
+            <div
+              className={`w-12 h-7 flex items-center justify-center border-r border-b text-[10px] font-bold sticky left-0 z-10 select-none ${
+                isLight
+                  ? 'bg-slate-150 border-slate-300 text-slate-600'
+                  : 'bg-slate-900 border-slate-700 text-slate-400'
+              }`}
+            >
               {rowIdx + 1}
             </div>
 
-            {/* Cells in Row */}
+            {/* Cells in Current Row */}
             {Array.from({ length: TOTAL_COLS }).map((_, colIdx) => {
               const cellKey = coordToA1(colIdx, rowIdx);
               const cell = grid[cellKey];
@@ -162,13 +206,24 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                   key={colIdx}
                   onClick={(e) => handleCellClick(colIdx, rowIdx, e)}
                   onDoubleClick={() => handleDoubleClick(colIdx, rowIdx)}
-                  className={`w-28 h-6 px-1.5 flex items-center border-r border-slate-900 text-xs overflow-hidden relative cursor-cell transition-all ${
+                  className={`${getColWidthClass(
+                    colIdx
+                  )} h-7 px-2 flex items-center border-r border-b text-xs overflow-hidden relative cursor-cell transition-all ${
+                    isLight
+                      ? 'border-slate-300 bg-white'
+                      : 'border-slate-750/70 bg-slate-925'
+                  } ${
                     isActive
-                      ? 'border-2 border-emerald-400 z-10 bg-emerald-950/20'
+                      ? isLight
+                        ? 'ring-2 ring-emerald-600 bg-emerald-50 z-10'
+                        : 'ring-2 ring-emerald-400 bg-emerald-950/40 z-10'
                       : inSelection
-                      ? 'bg-emerald-950/30'
+                      ? isLight
+                        ? 'bg-emerald-100/60'
+                        : 'bg-emerald-950/30'
                       : ''
                   }`}
+                  style={!isLight ? { backgroundColor: isActive ? '#064e3b33' : '#0a0f1d' } : undefined}
                 >
                   {isEditing ? (
                     <input
@@ -177,18 +232,28 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                       value={editText}
                       onChange={(e) => setEditText(e.target.value)}
                       onBlur={commitEdit}
-                      className="w-full h-full bg-slate-950 text-emerald-300 font-mono text-xs outline-none px-1"
+                      className={`w-full h-full font-mono text-xs outline-none px-1 rounded-sm ${
+                        isLight
+                          ? 'bg-white text-emerald-800'
+                          : 'bg-slate-950 text-emerald-300'
+                      }`}
                     />
                   ) : (
                     <span
-                      className={`truncate w-full ${
+                      className={`truncate w-full select-none ${
                         hasError
-                          ? 'text-rose-400 font-bold'
+                          ? 'text-rose-500 font-bold'
                           : hasFormula
-                          ? 'text-emerald-300 font-medium'
+                          ? isLight
+                            ? 'text-emerald-700 font-semibold'
+                            : 'text-emerald-300 font-medium'
                           : isNumeric
-                          ? 'text-slate-100 text-right'
-                          : 'text-slate-300 text-left'
+                          ? isLight
+                            ? 'text-slate-900 text-right'
+                            : 'text-slate-100 text-right font-medium'
+                          : isLight
+                          ? 'text-slate-800 text-left'
+                          : 'text-slate-200 text-left'
                       }`}
                       title={cell?.raw}
                     >
@@ -198,7 +263,17 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
 
                   {/* Formula Marker Dot */}
                   {hasFormula && !hasError && !isEditing && (
-                    <div className="absolute top-0.5 right-0.5 w-1 h-1 bg-emerald-400 rounded-full" />
+                    <div className="absolute top-1 right-1 w-1.5 h-1.5 bg-emerald-500 rounded-full shadow-sm" />
+                  )}
+
+                  {/* Excel-style Active Cell Corner Fill Handle */}
+                  {isActive && !isEditing && (
+                    <div
+                      className={`absolute -bottom-1 -right-1 w-2.5 h-2.5 rounded-sm shadow-md cursor-crosshair z-20 ${
+                        isLight ? 'bg-emerald-600 border border-white' : 'bg-emerald-400 border border-slate-950'
+                      }`}
+                      title="Drag to auto-fill formula"
+                    />
                   )}
                 </div>
               );

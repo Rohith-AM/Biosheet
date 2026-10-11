@@ -22,3 +22,5 @@ export interface FormulaDefinition {
   equation: string;
   example: string;
 }
+
+export type AppTheme = 'dark' | 'light';

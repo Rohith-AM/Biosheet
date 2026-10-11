@@ -1,5 +1,5 @@
 import React from 'react';
-import { SelectionRange, GridMap } from '../types';
+import { SelectionRange, GridMap, AppTheme } from '../types';
 import { coordToA1 } from '../engineClient';
 import { Activity } from 'lucide-react';
 
@@ -9,6 +9,7 @@ interface StatusBarProps {
   activeCell: string;
   engine: 'rust_kernel' | 'local_fallback';
   latencyMs: number;
+  theme: AppTheme;
 }
 
 export const StatusBar: React.FC<StatusBarProps> = ({
@@ -17,7 +18,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   activeCell,
   engine,
   latencyMs,
+  theme,
 }) => {
+  const isLight = theme === 'light';
+
   // Compute summary stats for currently selected cells
   const selectedNums: number[] = [];
 
@@ -64,37 +68,68 @@ export const StatusBar: React.FC<StatusBarProps> = ({
     : activeCell;
 
   return (
-    <footer className="bg-slate-900 border-t border-slate-800 px-3 py-1 flex items-center justify-between text-[11px] font-mono text-slate-400 select-none">
-      {/* Selection Label */}
+    <footer
+      className={`border-t px-3 py-1.5 flex items-center justify-between text-[11px] font-mono select-none transition-colors ${
+        isLight
+          ? 'bg-slate-200 border-slate-300 text-slate-700'
+          : 'bg-slate-900 border-slate-800 text-slate-400'
+      }`}
+    >
+      {/* Selection Label & Aggregations */}
       <div className="flex items-center gap-3">
-        <span className="text-slate-300 font-bold">{selectionText}</span>
+        <span className={`font-bold ${isLight ? 'text-slate-900' : 'text-slate-300'}`}>
+          {selectionText}
+        </span>
         {count > 0 && (
-          <div className="flex items-center gap-3 text-slate-400">
-            <span>Count: <strong className="text-slate-200">{count}</strong></span>
-            <span>Sum: <strong className="text-emerald-400">{sum.toFixed(3)}</strong></span>
-            <span>Average: <strong className="text-emerald-400">{mean.toFixed(3)}</strong></span>
-            <span>Min: <strong className="text-slate-200">{min}</strong></span>
-            <span>Max: <strong className="text-slate-200">{max}</strong></span>
+          <div className="flex items-center gap-3">
+            <span>
+              Count: <strong className={isLight ? 'text-slate-900' : 'text-slate-200'}>{count}</strong>
+            </span>
+            <span>
+              Sum:{' '}
+              <strong className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
+                {sum.toFixed(3)}
+              </strong>
+            </span>
+            <span>
+              Average:{' '}
+              <strong className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
+                {mean.toFixed(3)}
+              </strong>
+            </span>
+            <span>
+              Min: <strong className={isLight ? 'text-slate-900' : 'text-slate-200'}>{min}</strong>
+            </span>
+            <span>
+              Max: <strong className={isLight ? 'text-slate-900' : 'text-slate-200'}>{max}</strong>
+            </span>
             {shannon !== null && (
-              <span>H': <strong className="text-cyan-400">{shannon.toFixed(4)}</strong></span>
+              <span>
+                H':{' '}
+                <strong className={isLight ? 'text-cyan-700' : 'text-cyan-400'}>
+                  {shannon.toFixed(4)}
+                </strong>
+              </span>
             )}
           </div>
         )}
       </div>
 
       {/* Latency & Precision Badge */}
-      <div className="flex items-center gap-2 text-slate-500">
-        <Activity className="w-3 h-3 text-emerald-400" />
+      <div className={`flex items-center gap-2 ${isLight ? 'text-slate-600' : 'text-slate-500'}`}>
+        <Activity className={`w-3 h-3 ${isLight ? 'text-emerald-600' : 'text-emerald-400'}`} />
         <span>
           Kernel:{' '}
-          <span className="text-emerald-400 font-bold">
+          <span className={`font-bold ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
             {engine === 'rust_kernel' ? 'Rust Daemon (Neumaier Float64)' : 'Client Local'}
           </span>
         </span>
         <span>•</span>
         <span>
           Latency:{' '}
-          <span className="text-slate-300 font-bold">{latencyMs} ms</span>
+          <span className={`font-bold ${isLight ? 'text-slate-900' : 'text-slate-300'}`}>
+            {latencyMs} ms
+          </span>
         </span>
       </div>
     </footer>
