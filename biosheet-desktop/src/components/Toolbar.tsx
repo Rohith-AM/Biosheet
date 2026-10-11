@@ -9,6 +9,7 @@ import {
   FlaskConical,
   Sun,
   Moon,
+  LineChart,
 } from 'lucide-react';
 import { PRESETS } from '../presets';
 import { FORMULA_CATALOG } from '../formulas';
@@ -18,6 +19,7 @@ interface ToolbarProps {
   onLoadPreset: (id: string) => void;
   onClear: () => void;
   onRecalculate: () => void;
+  onOpenChart: () => void;
   onExportCsv: () => void;
   onImportCsv: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onInsertFormula: (syntax: string) => void;
@@ -31,6 +33,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onLoadPreset,
   onClear,
   onRecalculate,
+  onOpenChart,
   onExportCsv,
   onImportCsv,
   onInsertFormula,
@@ -164,6 +167,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
+          </button>
+
+          <button
+            onClick={onOpenChart}
+            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border transition-colors ${
+              isLight
+                ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
+                : 'bg-emerald-950/60 hover:bg-emerald-900 border-emerald-800 text-emerald-300'
+            }`}
+            title="Open Scientific Plot Visualizer"
+          >
+            <LineChart className="w-3.5 h-3.5 text-emerald-500" />
+            <span>Plot Curve</span>
           </button>
 
           <button

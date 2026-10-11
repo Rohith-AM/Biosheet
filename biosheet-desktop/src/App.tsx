@@ -4,6 +4,7 @@ import { Toolbar } from './components/Toolbar';
 import { FormulaBar } from './components/FormulaBar';
 import { SpreadsheetGrid } from './components/SpreadsheetGrid';
 import { StatusBar } from './components/StatusBar';
+import { ChartModal } from './components/ChartModal';
 import { PRESETS } from './presets';
 import { recalculateGrid, coordToA1 } from './engineClient';
 
@@ -19,6 +20,7 @@ export const App: React.FC = () => {
   const [engine, setEngine] = useState<'rust_kernel' | 'local_fallback'>('rust_kernel');
   const [latencyMs, setLatencyMs] = useState<number>(0.15);
   const [theme, setTheme] = useState<AppTheme>('dark');
+  const [isChartOpen, setIsChartOpen] = useState(false);
 
   const runRecalc = useCallback(async (currentGrid: GridMap) => {
     const res = await recalculateGrid(currentGrid);
@@ -144,6 +146,7 @@ export const App: React.FC = () => {
         onLoadPreset={handleLoadPreset}
         onClear={handleClear}
         onRecalculate={() => runRecalc(grid)}
+        onOpenChart={() => setIsChartOpen(true)}
         onExportCsv={handleExportCsv}
         onImportCsv={handleImportCsv}
         onInsertFormula={(syntax) => handleUpdateCell(activeCell, syntax)}
@@ -188,6 +191,15 @@ export const App: React.FC = () => {
         activeCell={activeCell}
         engine={engine}
         latencyMs={latencyMs}
+        theme={theme}
+      />
+
+      {/* Scientific Plot Visualizer Modal */}
+      <ChartModal
+        isOpen={isChartOpen}
+        onClose={() => setIsChartOpen(false)}
+        grid={grid}
+        selectionRange={selectionRange}
         theme={theme}
       />
     </div>
