@@ -1,0 +1,15 @@
+[package]
+name = "biosheet-core"
+version = "0.1.0"
+edition = "2021"
+authors = ["Rohith <Azim Premji University>", "Ziyal AI"]
+description = "Laboratory-grade high-precision scientific calculation engine for biological research spreadsheets"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+
+[dev-dependencies]
+approx = "0.5"
