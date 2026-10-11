@@ -14,9 +14,7 @@ use biosheet_core::{
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use tower_http::cors::{Any, CorsLayer};
-use tower_http::services::ServeDir;
 
 #[derive(Debug, Deserialize)]
 pub struct EvalRequest {
@@ -196,6 +194,31 @@ async fn batch_recalculate_handler(
     }))
 }
 
+use axum::http::{header, Uri};
+use rust_embed::RustEmbed;
+
+#[derive(RustEmbed)]
+#[folder = "../biosheet-desktop/dist/"]
+struct Assets;
+
+async fn static_handler(uri: Uri) -> impl IntoResponse {
+    let mut path = uri.path().trim_start_matches('/').to_string();
+    if path.is_empty() {
+        path = "index.html".to_string();
+    }
+
+    match Assets::get(&path) {
+        Some(content) => {
+            let mime = mime_guess::from_path(&path).first_or_octet_stream();
+            ([(header::CONTENT_TYPE, mime.as_ref())], content.data).into_response()
+        }
+        None => match Assets::get("index.html") {
+            Some(content) => ([(header::CONTENT_TYPE, "text/html")], content.data).into_response(),
+            None => (StatusCode::NOT_FOUND, "404 Not Found").into_response(),
+        },
+    }
+}
+
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt::init();
@@ -205,22 +228,22 @@ async fn main() {
         .allow_methods(Any)
         .allow_headers(Any);
 
-    let mut app = Router::new()
+    let app = Router::new()
         .route("/api/health", get(health_check))
         .route("/api/eval", post(evaluate_formula_handler))
         .route("/api/batch_recalculate", post(batch_recalculate_handler))
+        .fallback(static_handler)
         .layer(cors);
-
-    // Serve static frontend assets if built
-    let dist_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../biosheet-desktop/dist");
-    if dist_dir.exists() {
-        println!("📂 Serving web frontend from: {}", dist_dir.display());
-        app = app.fallback_service(ServeDir::new(dist_dir));
-    }
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 4567));
     println!("🧪 BioSheet 2.0 Scientific Kernel Daemon running on http://{}", addr);
+
+    // If launched with --open, launch default browser window
+    if std::env::args().any(|arg| arg == "--open") {
+        let _ = std::process::Command::new("xdg-open")
+            .arg(format!("http://{}", addr))
+            .spawn();
+    }
 
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
