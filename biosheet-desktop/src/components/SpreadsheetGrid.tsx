@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { GridMap, SelectionRange, AppTheme } from '../types';
 import { colToLetter, coordToA1 } from '../engineClient';
 
@@ -27,17 +27,28 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   const [dragStart, setDragStart] = useState<{ col: number; row: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
   const isLight = theme === 'light';
+
+  // Global mouseup to release drag anywhere in window
+  useEffect(() => {
+    const handleGlobalMouseUp = () => {
+      setIsDragging(false);
+    };
+    window.addEventListener('mouseup', handleGlobalMouseUp);
+    return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
+  }, []);
 
   const getColWidthClass = (colIdx: number) => {
     return colIdx === 0 ? 'w-64 min-w-[16rem]' : 'w-36 min-w-[9rem]';
   };
 
-  const handleCellClick = (col: number, row: number, e: React.MouseEvent) => {
+  const handleMouseDown = (col: number, row: number, e: React.MouseEvent) => {
+    if (e.button !== 0) return; // Only primary left-click
+
     const key = coordToA1(col, row);
-    onSelectCell(key);
 
     if (e.shiftKey && dragStart) {
       onSelectRange({
@@ -47,8 +58,21 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
         endRow: Math.max(dragStart.row, row),
       });
     } else {
+      setIsDragging(true);
       setDragStart({ col, row });
+      onSelectCell(key);
       onSelectRange({ startCol: col, startRow: row, endCol: col, endRow: row });
+    }
+  };
+
+  const handleMouseEnter = (col: number, row: number) => {
+    if (isDragging && dragStart) {
+      onSelectRange({
+        startCol: Math.min(dragStart.col, col),
+        startRow: Math.min(dragStart.row, row),
+        endCol: Math.max(dragStart.col, col),
+        endRow: Math.max(dragStart.row, row),
+      });
     }
   };
 
@@ -77,42 +101,54 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
       return;
     }
 
-    // Grid Navigation
+    // Grid Navigation & Shift+Arrow multi-selection
     const match = activeCell.match(/^([A-Z]+)(\d+)$/);
     if (!match) return;
     let col = match[1].charCodeAt(0) - 65;
     let row = parseInt(match[2], 10) - 1;
 
+    let targetCol = col;
+    let targetRow = row;
+
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      row = Math.max(0, row - 1);
-      const nextKey = coordToA1(col, row);
-      onSelectCell(nextKey);
-      onSelectRange({ startCol: col, startRow: row, endCol: col, endRow: row });
+      targetRow = Math.max(0, row - 1);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      row = Math.min(TOTAL_ROWS - 1, row + 1);
-      const nextKey = coordToA1(col, row);
-      onSelectCell(nextKey);
-      onSelectRange({ startCol: col, startRow: row, endCol: col, endRow: row });
+      targetRow = Math.min(TOTAL_ROWS - 1, row + 1);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      col = Math.max(0, col - 1);
-      const nextKey = coordToA1(col, row);
-      onSelectCell(nextKey);
-      onSelectRange({ startCol: col, startRow: row, endCol: col, endRow: row });
+      targetCol = Math.max(0, col - 1);
     } else if (e.key === 'ArrowRight' || e.key === 'Tab') {
       e.preventDefault();
-      col = Math.min(TOTAL_COLS - 1, col + 1);
-      const nextKey = coordToA1(col, row);
-      onSelectCell(nextKey);
-      onSelectRange({ startCol: col, startRow: row, endCol: col, endRow: row });
+      targetCol = Math.min(TOTAL_COLS - 1, col + 1);
     } else if (e.key === 'Enter' || e.key === 'F2') {
       e.preventDefault();
       handleDoubleClick(col, row);
+      return;
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       onUpdateCell(activeCell, '');
+      return;
+    } else {
+      return;
+    }
+
+    if (e.shiftKey) {
+      // Expand selection range from origin anchor
+      const anchor = dragStart || { col, row };
+      onSelectRange({
+        startCol: Math.min(anchor.col, targetCol),
+        startRow: Math.min(anchor.row, targetRow),
+        endCol: Math.max(anchor.col, targetCol),
+        endRow: Math.max(anchor.row, targetRow),
+      });
+      onSelectCell(coordToA1(targetCol, targetRow));
+    } else {
+      setDragStart({ col: targetCol, row: targetRow });
+      const nextKey = coordToA1(targetCol, targetRow);
+      onSelectCell(nextKey);
+      onSelectRange({ startCol: targetCol, startRow: targetRow, endCol: targetCol, endRow: targetRow });
     }
   };
 
@@ -131,7 +167,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
           className={`flex sticky top-0 z-20 border-b transition-colors ${
             isLight
               ? 'bg-slate-200 border-slate-300'
-              : 'bg-slate-900 border-slate-700 shadow-sm'
+              : 'bg-slate-900 border-slate-800 shadow-sm'
           }`}
         >
           {/* Top-Left Corner Cell */}
@@ -204,7 +240,8 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
               return (
                 <div
                   key={colIdx}
-                  onClick={(e) => handleCellClick(colIdx, rowIdx, e)}
+                  onMouseDown={(e) => handleMouseDown(colIdx, rowIdx, e)}
+                  onMouseEnter={() => handleMouseEnter(colIdx, rowIdx)}
                   onDoubleClick={() => handleDoubleClick(colIdx, rowIdx)}
                   className={`${getColWidthClass(
                     colIdx
