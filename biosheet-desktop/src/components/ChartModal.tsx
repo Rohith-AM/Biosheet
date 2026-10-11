@@ -13,7 +13,7 @@ import {
 import { Line, Bar, Scatter } from 'react-chartjs-2';
 import { X, Download, BarChart2, TrendingUp, ScatterChart } from 'lucide-react';
 import { GridMap, SelectionRange, AppTheme } from '../types';
-import { coordToA1 } from '../engineClient';
+import { coordToA1, colToLetter } from '../engineClient';
 
 ChartJS.register(
   CategoryScale,
@@ -42,42 +42,131 @@ export const ChartModal: React.FC<ChartModalProps> = ({
   theme,
 }) => {
   const [chartType, setChartType] = useState<'line' | 'bar' | 'scatter'>('line');
+  const [xAxisMode, setXAxisMode] = useState<'first_col' | 'row_index'>('first_col');
   const isLight = theme === 'light';
 
   if (!isOpen) return null;
 
-  // Extract selected rows and columns
-  const startCol = selectionRange ? selectionRange.startCol : 0;
-  const endCol = selectionRange ? selectionRange.endCol : 2;
-  const startRow = selectionRange ? selectionRange.startRow : 0;
-  const endRow = selectionRange ? selectionRange.endRow : 10;
+  // Normalize selection bounds (handles drag in any direction)
+  const startCol = selectionRange ? Math.min(selectionRange.startCol, selectionRange.endCol) : 0;
+  const endCol = selectionRange ? Math.max(selectionRange.startCol, selectionRange.endCol) : 0;
+  const startRow = selectionRange ? Math.min(selectionRange.startRow, selectionRange.endRow) : 0;
+  const endRow = selectionRange ? Math.max(selectionRange.startRow, selectionRange.endRow) : 10;
 
-  // Row 0 usually contains headers
+  const colCount = endCol - startCol + 1;
+  const rowCount = endRow - startRow + 1;
+
+  const getCellVal = (c: number, r: number) => grid[coordToA1(c, r)]?.value ?? '';
+  const getCellNum = (c: number, r: number) => {
+    const cell = grid[coordToA1(c, r)];
+    if (!cell) return NaN;
+    if (typeof cell.numericValue === 'number' && !isNaN(cell.numericValue)) {
+      return cell.numericValue;
+    }
+    const parsed = parseFloat(cell.raw ?? cell.value ?? '');
+    return isNaN(parsed) ? NaN : parsed;
+  };
+
+  // Detect if selection includes a text header row
+  const isRowHeader = (r: number) => {
+    let hasString = false;
+    for (let c = startCol; c <= endCol; c++) {
+      const val = getCellVal(c, r).trim();
+      const num = getCellNum(c, r);
+      if (val !== '' && isNaN(num)) {
+        hasString = true;
+        break;
+      }
+    }
+    return hasString;
+  };
+
+  const hasHeaderInSelection = rowCount > 1 && isRowHeader(startRow);
+  const dataStartRow = hasHeaderInSelection ? startRow + 1 : startRow;
+
   const labels: string[] = [];
   const seriesData: { label: string; data: number[] }[] = [];
 
-  // Determine series names from row 0 if available
-  const hasHeaders = startRow > 0;
-  const headerRow = hasHeaders ? 0 : startRow;
-  const dataStartRow = hasHeaders ? startRow : startRow + 1;
+  if (colCount === 1) {
+    // Single column selected (e.g. B2:B9, or A1:A8)
+    const col = startCol;
+    let sName = '';
+    if (hasHeaderInSelection) {
+      sName = getCellVal(col, startRow);
+    } else if (startRow > 0 && isNaN(getCellNum(col, 0)) && getCellVal(col, 0).trim() !== '') {
+      sName = getCellVal(col, 0);
+    } else {
+      sName = `Column ${colToLetter(col)}`;
+    }
 
-  for (let c = startCol + 1; c <= endCol; c++) {
-    const headerCell = grid[coordToA1(c, headerRow)];
-    const seriesName = headerCell ? headerCell.value : `Series ${c + 1}`;
-    seriesData.push({ label: seriesName, data: [] });
-  }
+    // Check if Column 0 has contextual labels (e.g. species or time in Col A when Col B is selected)
+    const hasCol0Labels =
+      col > 0 &&
+      Array.from({ length: endRow - dataStartRow + 1 }, (_, i) => dataStartRow + i).some(
+        (r) => getCellVal(0, r).trim() !== ''
+      );
 
-  for (let r = dataStartRow; r <= endRow; r++) {
-    const xCell = grid[coordToA1(startCol, r)];
-    const xLabel = xCell ? xCell.value : `Row ${r + 1}`;
-    labels.push(xLabel);
+    const yData: number[] = [];
+    for (let r = dataStartRow; r <= endRow; r++) {
+      if (hasCol0Labels) {
+        const val = getCellVal(0, r);
+        labels.push(val.trim() !== '' ? val : `Row ${r + 1}`);
+      } else {
+        labels.push(`${r + 1}`);
+      }
+      const num = getCellNum(col, r);
+      yData.push(isNaN(num) ? 0 : num);
+    }
+    seriesData.push({ label: sName || `Column ${colToLetter(col)}`, data: yData });
 
-    seriesData.forEach((s, idx) => {
-      const colIdx = startCol + 1 + idx;
-      const cell = grid[coordToA1(colIdx, r)];
-      const num = cell?.numericValue ?? parseFloat(cell?.raw ?? '0') ?? 0;
-      s.data.push(isNaN(num) ? 0 : num);
-    });
+  } else if (xAxisMode === 'first_col') {
+    // Multi-column with First Column as X / Category labels
+    for (let c = startCol + 1; c <= endCol; c++) {
+      let sName = '';
+      if (hasHeaderInSelection) {
+        sName = getCellVal(c, startRow);
+      } else if (startRow > 0 && isNaN(getCellNum(c, 0)) && getCellVal(c, 0).trim() !== '') {
+        sName = getCellVal(c, 0);
+      } else {
+        sName = `Col ${colToLetter(c)}`;
+      }
+      seriesData.push({ label: sName || `Col ${colToLetter(c)}`, data: [] });
+    }
+
+    for (let r = dataStartRow; r <= endRow; r++) {
+      const xVal = getCellVal(startCol, r);
+      labels.push(xVal.trim() !== '' ? xVal : `Row ${r + 1}`);
+
+      seriesData.forEach((s, idx) => {
+        const c = startCol + 1 + idx;
+        const num = getCellNum(c, r);
+        s.data.push(isNaN(num) ? 0 : num);
+      });
+    }
+
+  } else {
+    // Multi-column with Row Index as X (all selected columns plotted as Y series)
+    for (let c = startCol; c <= endCol; c++) {
+      let sName = '';
+      if (hasHeaderInSelection) {
+        sName = getCellVal(c, startRow);
+      } else if (startRow > 0 && isNaN(getCellNum(c, 0)) && getCellVal(c, 0).trim() !== '') {
+        sName = getCellVal(c, 0);
+      } else {
+        sName = `Col ${colToLetter(c)}`;
+      }
+      seriesData.push({ label: sName || `Col ${colToLetter(c)}`, data: [] });
+    }
+
+    for (let r = dataStartRow; r <= endRow; r++) {
+      labels.push(`Row ${r + 1}`);
+
+      seriesData.forEach((s, idx) => {
+        const c = startCol + idx;
+        const num = getCellNum(c, r);
+        s.data.push(isNaN(num) ? 0 : num);
+      });
+    }
   }
 
   // Pre-configured scientific palette
@@ -86,6 +175,8 @@ export const ChartModal: React.FC<ChartModalProps> = ({
     { border: '#06b6d4', bg: 'rgba(6, 182, 212, 0.2)' },  // Cyan
     { border: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.2)' }, // Purple
     { border: '#f59e0b', bg: 'rgba(245, 158, 11, 0.2)' }, // Amber
+    { border: '#ec4899', bg: 'rgba(236, 72, 153, 0.2)' }, // Pink
+    { border: '#3b82f6', bg: 'rgba(59, 130, 246, 0.2)' }, // Blue
   ];
 
   const datasets = seriesData.map((s, idx) => {
@@ -112,7 +203,7 @@ export const ChartModal: React.FC<ChartModalProps> = ({
     const c = colors[idx % colors.length];
     const points = s.data.map((yVal, i) => {
       const xParsed = parseFloat(labels[i]);
-      return { x: isNaN(xParsed) ? i : xParsed, y: yVal };
+      return { x: isNaN(xParsed) ? i + 1 : xParsed, y: yVal };
     });
 
     return {
@@ -120,7 +211,8 @@ export const ChartModal: React.FC<ChartModalProps> = ({
       data: points,
       borderColor: c.border,
       backgroundColor: c.border,
-      pointRadius: 5,
+      pointRadius: 6,
+      hoverRadius: 8,
     };
   });
 
@@ -167,13 +259,16 @@ export const ChartModal: React.FC<ChartModalProps> = ({
     link.click();
   };
 
+  const rangeA1 = `${coordToA1(startCol, startRow)}:${coordToA1(endCol, endRow)}`;
+  const hasData = datasets.length > 0 && datasets.some((d) => d.data.length > 0);
+
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div
         className={`w-full max-w-4xl rounded-xl shadow-2xl border flex flex-col overflow-hidden transition-colors ${
           isLight ? 'bg-white border-slate-300' : 'bg-slate-900 border-slate-700'
         }`}
-        style={{ height: '70vh' }}
+        style={{ height: '72vh' }}
       >
         {/* Header */}
         <div
@@ -189,12 +284,51 @@ export const ChartModal: React.FC<ChartModalProps> = ({
             >
               📊 Scientific Plot Visualizer
             </span>
-            <span className="text-xs text-slate-400 font-mono">
-              [Range: {startCol}:{startRow} → {endCol}:{endRow}]
+            <span className="text-xs text-emerald-500 font-mono font-medium bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+              {rangeA1}
+            </span>
+            <span className="text-xs text-slate-400 font-mono hidden sm:inline">
+              ({labels.length} points{seriesData.length > 1 ? `, ${seriesData.length} series` : ''})
             </span>
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Multi-column X axis toggle */}
+            {colCount > 1 && (
+              <div
+                className={`flex items-center rounded-lg p-0.5 border text-xs ${
+                  isLight ? 'bg-slate-200 border-slate-300' : 'bg-slate-800 border-slate-700'
+                }`}
+              >
+                <button
+                  onClick={() => setXAxisMode('first_col')}
+                  className={`px-2 py-1 rounded transition-colors ${
+                    xAxisMode === 'first_col'
+                      ? 'bg-emerald-600 text-white font-medium shadow-sm'
+                      : isLight
+                      ? 'text-slate-700 hover:text-slate-900'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="First column is X (Category / Independent variable)"
+                >
+                  X: Col {colToLetter(startCol)}
+                </button>
+                <button
+                  onClick={() => setXAxisMode('row_index')}
+                  className={`px-2 py-1 rounded transition-colors ${
+                    xAxisMode === 'row_index'
+                      ? 'bg-emerald-600 text-white font-medium shadow-sm'
+                      : isLight
+                      ? 'text-slate-700 hover:text-slate-900'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="All columns plotted as separate Y series against Row Index"
+                >
+                  X: Row #
+                </button>
+              </div>
+            )}
+
             {/* Chart Type Selector */}
             <div
               className={`flex items-center rounded-lg p-0.5 border ${
@@ -205,7 +339,7 @@ export const ChartModal: React.FC<ChartModalProps> = ({
                 onClick={() => setChartType('line')}
                 className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded transition-colors ${
                   chartType === 'line'
-                    ? 'bg-emerald-600 text-white font-medium'
+                    ? 'bg-emerald-600 text-white font-medium shadow-sm'
                     : isLight
                     ? 'text-slate-700 hover:text-slate-900'
                     : 'text-slate-400 hover:text-slate-200'
@@ -218,7 +352,7 @@ export const ChartModal: React.FC<ChartModalProps> = ({
                 onClick={() => setChartType('bar')}
                 className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded transition-colors ${
                   chartType === 'bar'
-                    ? 'bg-emerald-600 text-white font-medium'
+                    ? 'bg-emerald-600 text-white font-medium shadow-sm'
                     : isLight
                     ? 'text-slate-700 hover:text-slate-900'
                     : 'text-slate-400 hover:text-slate-200'
@@ -231,7 +365,7 @@ export const ChartModal: React.FC<ChartModalProps> = ({
                 onClick={() => setChartType('scatter')}
                 className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded transition-colors ${
                   chartType === 'scatter'
-                    ? 'bg-emerald-600 text-white font-medium'
+                    ? 'bg-emerald-600 text-white font-medium shadow-sm'
                     : isLight
                     ? 'text-slate-700 hover:text-slate-900'
                     : 'text-slate-400 hover:text-slate-200'
@@ -257,7 +391,7 @@ export const ChartModal: React.FC<ChartModalProps> = ({
 
             <button
               onClick={onClose}
-              className={`p-1.5 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-colors`}
+              className="p-1.5 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -265,11 +399,22 @@ export const ChartModal: React.FC<ChartModalProps> = ({
         </div>
 
         {/* Chart Canvas Body */}
-        <div className="flex-1 p-5 relative">
-          {chartType === 'line' && <Line data={chartData} options={chartOptions} />}
-          {chartType === 'bar' && <Bar data={chartData} options={chartOptions} />}
-          {chartType === 'scatter' && (
-            <Scatter data={{ datasets: scatterDatasets }} options={chartOptions} />
+        <div className="flex-1 p-5 relative flex items-center justify-center">
+          {!hasData ? (
+            <div className="text-center text-slate-400 text-sm">
+              <p className="font-semibold mb-1">No numeric data found in selected range</p>
+              <p className="text-xs text-slate-500">
+                Select one or more columns with numeric values to render plots.
+              </p>
+            </div>
+          ) : (
+            <>
+              {chartType === 'line' && <Line data={chartData} options={chartOptions} />}
+              {chartType === 'bar' && <Bar data={chartData} options={chartOptions} />}
+              {chartType === 'scatter' && (
+                <Scatter data={{ datasets: scatterDatasets }} options={chartOptions} />
+              )}
+            </>
           )}
         </div>
       </div>
