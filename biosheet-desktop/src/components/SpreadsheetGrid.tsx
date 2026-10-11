@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { GridMap, SelectionRange, AppTheme, PrecisionMode } from '../types';
-import { colToLetter, coordToA1 } from '../engineClient';
+import { colToLetter, coordToA1, letterToCol } from '../engineClient';
+import { Plus } from 'lucide-react';
 
 interface SpreadsheetGridProps {
   grid: GridMap;
@@ -12,9 +13,6 @@ interface SpreadsheetGridProps {
   theme: AppTheme;
   precisionMode?: PrecisionMode;
 }
-
-const TOTAL_COLS = 26; // A through Z
-const TOTAL_ROWS = 100; // 100 rows
 
 export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
   grid,
@@ -30,9 +28,30 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
   const [editText, setEditText] = useState('');
   const [dragStart, setDragStart] = useState<{ col: number; row: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [extraRows, setExtraRows] = useState(0);
+  const [extraCols, setExtraCols] = useState(0);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
   const isLight = theme === 'light';
+
+  // Compute maximum row and col in dataset to dynamically expand grid
+  const { maxRowInData, maxColInData } = useMemo(() => {
+    let maxR = 0;
+    let maxC = 0;
+    for (const key of Object.keys(grid)) {
+      const match = key.match(/^([A-Z]+)(\d+)$/);
+      if (match) {
+        const col = letterToCol(match[1]);
+        const row = parseInt(match[2], 10) - 1;
+        if (row > maxR) maxR = row;
+        if (col > maxC) maxC = col;
+      }
+    }
+    return { maxRowInData: maxR, maxColInData: maxC };
+  }, [grid]);
+
+  const totalRows = Math.max(100, maxRowInData + 25) + extraRows;
+  const totalCols = Math.max(26, maxColInData + 5) + extraCols;
 
   // Global mouseup to release drag anywhere in window
   useEffect(() => {
@@ -59,9 +78,10 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
         endCol: Math.max(dragStart.col, col),
         endRow: Math.max(dragStart.row, row),
       });
+      onSelectCell(key);
     } else {
-      setIsDragging(true);
       setDragStart({ col, row });
+      setIsDragging(true);
       onSelectCell(key);
       onSelectRange({ startCol: col, startRow: row, endCol: col, endRow: row });
     }
@@ -80,8 +100,8 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
 
   const handleDoubleClick = (col: number, row: number) => {
     const key = coordToA1(col, row);
-    const cell = grid[key];
     setEditingCell(key);
+    const cell = grid[key];
     setEditText(cell ? cell.raw : '');
   };
 
@@ -97,17 +117,28 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
       if (e.key === 'Enter') {
         e.preventDefault();
         commitEdit();
+        // Move down 1 cell
+        const match = activeCell.match(/^([A-Z]+)(\d+)$/);
+        if (match) {
+          const col = letterToCol(match[1]);
+          const row = parseInt(match[2], 10) - 1;
+          const nextRow = Math.min(totalRows - 1, row + 1);
+          const nextKey = coordToA1(col, nextRow);
+          onSelectCell(nextKey);
+          onSelectRange({ startCol: col, startRow: nextRow, endCol: col, endRow: nextRow });
+        }
       } else if (e.key === 'Escape') {
         setEditingCell(null);
       }
       return;
     }
 
-    // Grid Navigation & Shift+Arrow multi-selection
+    // Navigation mode
     const match = activeCell.match(/^([A-Z]+)(\d+)$/);
     if (!match) return;
-    let col = match[1].charCodeAt(0) - 65;
-    let row = parseInt(match[2], 10) - 1;
+
+    const col = letterToCol(match[1]);
+    const row = parseInt(match[2], 10) - 1;
 
     let targetCol = col;
     let targetRow = row;
@@ -117,13 +148,13 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
       targetRow = Math.max(0, row - 1);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      targetRow = Math.min(TOTAL_ROWS - 1, row + 1);
+      targetRow = Math.min(totalRows - 1, row + 1);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       targetCol = Math.max(0, col - 1);
     } else if (e.key === 'ArrowRight' || e.key === 'Tab') {
       e.preventDefault();
-      targetCol = Math.min(TOTAL_COLS - 1, col + 1);
+      targetCol = Math.min(totalCols - 1, col + 1);
     } else if (e.key === 'Enter' || e.key === 'F2') {
       e.preventDefault();
       handleDoubleClick(col, row);
@@ -137,7 +168,6 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     }
 
     if (e.shiftKey) {
-      // Expand selection range from origin anchor
       const anchor = dragStart || { col, row };
       onSelectRange({
         startCol: Math.min(anchor.col, targetCol),
@@ -147,7 +177,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
       });
       onSelectCell(coordToA1(targetCol, targetRow));
     } else {
-      setDragStart({ col: targetCol, row: targetRow });
+      setDragStart({ col, row: targetRow });
       const nextKey = coordToA1(targetCol, targetRow);
       onSelectCell(nextKey);
       onSelectRange({ startCol: targetCol, startRow: targetRow, endCol: targetCol, endRow: targetRow });
@@ -184,7 +214,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
           </div>
 
           {/* Column Header Letters */}
-          {Array.from({ length: TOTAL_COLS }).map((_, colIdx) => (
+          {Array.from({ length: totalCols }).map((_, colIdx) => (
             <div
               key={colIdx}
               className={`${getColWidthClass(
@@ -201,7 +231,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
         </div>
 
         {/* Data Rows */}
-        {Array.from({ length: TOTAL_ROWS }).map((_, rowIdx) => (
+        {Array.from({ length: totalRows }).map((_, rowIdx) => (
           <div
             key={rowIdx}
             className={`flex ${
@@ -222,7 +252,7 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             </div>
 
             {/* Cells in Current Row */}
-            {Array.from({ length: TOTAL_COLS }).map((_, colIdx) => {
+            {Array.from({ length: totalCols }).map((_, colIdx) => {
               const cellKey = coordToA1(colIdx, rowIdx);
               const cell = grid[cellKey];
               const isActive = activeCell === cellKey;
@@ -330,6 +360,62 @@ export const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             })}
           </div>
         ))}
+
+        {/* Dynamic Grid Expansion Footer */}
+        <div
+          className={`px-5 py-3 flex items-center justify-between border-t border-b text-xs select-none transition-colors ${
+            isLight
+              ? 'bg-slate-100/90 border-slate-200 text-slate-600'
+              : 'bg-slate-900/80 border-slate-800 text-slate-400'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <span className="font-medium">
+              Grid Viewport: <strong className={isLight ? 'text-slate-900' : 'text-slate-200'}>{totalCols} Cols × {totalRows} Rows</strong>
+            </span>
+            <span className="text-slate-400">•</span>
+            <span className="text-[11px] text-emerald-500 font-mono flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Dynamic Auto-Expansion
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setExtraRows((r) => r + 100)}
+              className={`flex items-center gap-1 px-3 py-1 rounded border text-xs font-medium transition-all ${
+                isLight
+                  ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700 shadow-sm'
+                  : 'bg-slate-800 hover:bg-slate-750 border-slate-700 text-slate-300'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Add 100 Rows</span>
+            </button>
+            <button
+              onClick={() => setExtraRows((r) => r + 500)}
+              className={`flex items-center gap-1 px-3 py-1 rounded border text-xs font-medium transition-all ${
+                isLight
+                  ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700 shadow-sm'
+                  : 'bg-slate-800 hover:bg-slate-750 border-slate-700 text-slate-300'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Add 500 Rows</span>
+            </button>
+            <button
+              onClick={() => setExtraCols((c) => c + 10)}
+              className={`flex items-center gap-1 px-3 py-1 rounded border text-xs font-medium transition-all ${
+                isLight
+                  ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700 shadow-sm'
+                  : 'bg-slate-800 hover:bg-slate-750 border-slate-700 text-slate-300'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Add 10 Cols</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
