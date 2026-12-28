@@ -167,13 +167,17 @@ export async function recalculateGrid(
     }
   }
 
-  // Attempt Rust Daemon API call
-  try {
+const isLocalHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
+
+  // Attempt Rust Daemon API call only when running locally (avoids 1500ms timeout on Vercel)
+  if (isLocalHost) try {
     const res = await fetch(`${API_BASE}/batch_recalculate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ formulas, raw_values }),
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(400),
     });
 
     if (res.ok) {
@@ -334,6 +338,71 @@ function clientEvaluate(
         }
         const d = 1 - numerator / (N * (N - 1));
         return { display: formatScientificNumber(d, precisionMode), num: d };
+      }
+
+      if (funcName === 'RICHNESS') {
+        const s = getRangeNumbers(argsRaw[0]).filter((x) => x > 0).length;
+        return { display: formatScientificNumber(s, precisionMode), num: s };
+      }
+
+      if (funcName === 'EVENNESS') {
+        const nums = getRangeNumbers(argsRaw[0]).filter((x) => x > 0);
+        const s = nums.length;
+        const tot = nums.reduce((a, b) => a + b, 0);
+        if (s <= 1 || tot === 0) return { display: '0', num: 0 };
+        let h = 0;
+        for (const n of nums) {
+          const p = n / tot;
+          h -= p * Math.log(p);
+        }
+        const j = h / Math.log(s);
+        return { display: formatScientificNumber(j, precisionMode), num: j };
+      }
+
+      if (funcName === 'BEER_LAMBERT') {
+        const a = getArgVal(argsRaw[0]);
+        const eps = getArgVal(argsRaw[1]);
+        const l = getArgVal(argsRaw[2]);
+        if (eps * l === 0) return { display: '#DIV/0!', error: 'Division by zero' };
+        const c = a / (eps * l);
+        return { display: formatScientificNumber(c, precisionMode), num: c };
+      }
+
+      if (funcName === 'DILUTION') {
+        const c1 = getArgVal(argsRaw[0]);
+        const v1 = getArgVal(argsRaw[1]);
+        const v2 = getArgVal(argsRaw[2]);
+        if (v2 === 0) return { display: '#DIV/0!', error: 'Division by zero' };
+        const c2 = (c1 * v1) / v2;
+        return { display: formatScientificNumber(c2, precisionMode), num: c2 };
+      }
+
+      if (funcName === 'MIN') {
+        const nums = getRangeNumbers(argsRaw[0]);
+        if (nums.length === 0) return { display: '0', num: 0 };
+        const m = Math.min(...nums);
+        return { display: formatScientificNumber(m, precisionMode), num: m };
+      }
+
+      if (funcName === 'MAX') {
+        const nums = getRangeNumbers(argsRaw[0]);
+        if (nums.length === 0) return { display: '0', num: 0 };
+        const m = Math.max(...nums);
+        return { display: formatScientificNumber(m, precisionMode), num: m };
+      }
+
+      if (funcName === 'COUNT') {
+        const c = getRangeNumbers(argsRaw[0]).length;
+        return { display: formatScientificNumber(c, precisionMode), num: c };
+      }
+
+      if (funcName === 'STDEV') {
+        const nums = getRangeNumbers(argsRaw[0]);
+        if (nums.length < 2) return { display: '0', num: 0 };
+        const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
+        const variance = nums.reduce((acc, x) => acc + (x - mean) ** 2, 0) / (nums.length - 1);
+        const sd = Math.sqrt(variance);
+        return { display: formatScientificNumber(sd, precisionMode), num: sd };
       }
 
       if (funcName === 'MICHAELIS') {
