@@ -1,12 +1,12 @@
-# 🧪 BioSheet 2.0
+# 🧪 BioSheet
 > **High-Precision Laboratory Scientific Spreadsheet & Bio-Kinetics Engine**  
-> *Engineered in compiled Rust with Neumaier Compensated Mathematics, Reactive DAG Evaluation, and Embedded Laboratory Visualizations.*
+> *Pure Rust GPU-accelerated native desktop app (egui/wgpu) + lightweight embedded desktop edition — built for 1M+ rows, Neumaier precision, and biological math.*
 
 [![Rust](https://img.shields.io/badge/Language-Rust%202021-DEA584.svg?style=flat-square&logo=rust)](https://www.rust-lang.org)
-[![React](https://img.shields.io/badge/Frontend-React%2018%20%2B%20TypeScript-61DAFB.svg?style=flat-square&logo=react)](https://reactjs.org)
-[![Binary Size](https://img.shields.io/badge/Binary%20Size-3.1%20MB-10B981.svg?style=flat-square)](#architecture)
-[![Precision](https://img.shields.io/badge/Precision-Neumaier%20%7C%2021--Digit%20Mode-06B6D4.svg?style=flat-square)](#precision-engine)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-8B5CF6.svg?style=flat-square)](#installation--deployment)
+[![GUI](https://img.shields.io/badge/Native%20GPU-egui%20%2B%20wgpu-10B981.svg?style=flat-square)](#architecture)
+[![1M Rows](https://img.shields.io/badge/1M%20Rows-2.25s%20Idle%20%7C%207.27s%20Load-06B6D4.svg?style=flat-square)](#performance)
+[![Precision](https://img.shields.io/badge/Precision-Neumaier%20%7C%2021--Digit%20Mode-F59E0B.svg?style=flat-square)](#core-innovations)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-8B5CF6.svg?style=flat-square)](#installation--downloads)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B.svg?style=flat-square)](LICENSE)
 
 ---
@@ -15,10 +15,20 @@
 
 Standard general-purpose spreadsheets (Excel, Google Sheets) were architected for financial accounting, not molecular biochemistry or spatial ecology. When evaluated across thousands of sequential cellular concentrations, standard floating-point addition accumulates **catastrophic truncation drift**. Furthermore, students are frequently forced to wrestle with Python syntax and package dependencies (`numpy`, `scipy`, `pandas`) for an entire semester before performing a simple Michaelis-Menten regression or Shannon biodiversity index.
 
-**BioSheet 2.0** bridges this gap:
-1. **Zero Truncation Drift:** Employs compiled Rust numerical routines with Neumaier compensated summation and two-pass Bessel variance.
-2. **Laboratory Native:** Features 20+ built-in biological functions across Ecology, Biochemistry, Genetics, Biostatistics, and Pharmacology.
-3. **Ultra-Lightweight & Offline:** A standalone **3.1 MB executable** with zero external C dependencies, zero cloud tracking, and embedded WebUI.
+**BioSheet** bridges this gap:
+1. **Pure Rust Native GPU Edition (`biosheet-native`):** Zero browser/Chromium overhead, ~15–20 MB baseline RAM, 120 FPS hardware-accelerated grid, and streaming **1M rows (26 MB CSV) in 2.25s** (idle) / **7.27s** (under heavy multitasking load).
+2. **Zero Truncation Drift:** Compiled Rust numerical routines with Neumaier compensated summation and two-pass Bessel variance.
+3. **Laboratory Native:** 20+ built-in biological functions across Ecology, Biochemistry, Genetics, Biostatistics, and Pharmacology — plus built-in presets, live GPU plots (`egui_plot`), and an interactive Formula Catalog.
+4. **Offline-First & Downloadable:** Standalone Linux (`.deb`, `.tar.gz`, binaries) and Windows (`.exe`) releases with zero cloud tracking.
+
+---
+
+## ⚡ Performance
+
+Tested on Linux desktop with a **1,000,000-row CSV (`benchmark_1M.csv`, 26 MB)** using `biosheet-native`:
+- **Idle load:** `2.25 s`
+- **Heavy multitasking (Chrome, Firefox, Zotero, Obsidian, Tana open):** `7.27 s`
+- **Baseline RAM:** `~15–20 MB` (no Chromium / WebView bloat)
 
 ---
 
@@ -26,23 +36,22 @@ Standard general-purpose spreadsheets (Excel, Google Sheets) were architected fo
 
 ```mermaid
 flowchart TD
-    UI["🖥️ Modern Laboratory WebUI\n(Vite + React + Tailwind + Chart.js)"]
-    API["⚡ Axum Local IPC Daemon\n(http://127.0.0.1:4567)"]
+    NATIVE["⚡ biosheet-native (Pure Rust GPU)\n(eframe + egui + egui_plot • 1M Row Virtual Grid)"]
+    UI["🖥️ Embedded Web Desktop UI\n(Vite + React + Tailwind + Chart.js)"]
+    API["🔌 biosheet-server\n(Axum Local IPC • rust-embed)"]
     DAG["🕸️ Reactive Dependency Graph\n(Kahn's Topological Sort & Cycle Detection)"]
     CORE["🦀 biosheet-core (Rust)\n(Neumaier Compensated Math Kernel)"]
-    CACHE["🧬 UniProt Local Memory Cache\n(~2 KB Payload / 0ms Recalls)"]
-    PROJ["💾 .biosheet Project Engine\n(State, Formulas & Range Preservation)"]
 
+    NATIVE --> DAG
     UI <-->|JSON Batch Recalc| API
     API --> DAG
     DAG --> CORE
-    UI <--> CACHE
-    UI <--> PROJ
 ```
 
-- **`biosheet-core`**: Standalone, decoupled Rust crate with pure mathematical routines and zero web dependencies.
-- **`biosheet-server`**: High-performance Axum daemon embedding the entire production frontend inside its `.rodata` section via `rust-embed`.
-- **`biosheet-desktop`**: Virtualized, responsive spreadsheet interface supporting light (*"Paper Clean"*) and dark (*"Lab Dark"*) laboratory environments.
+- **`biosheet-native`**: Pure Rust immediate-mode GPU spreadsheet (`egui` / `eframe` / `egui_plot`) with 2D virtualized scrolling, drag selection, column resizing, CSV streaming & export, right-click menu, keyboard shortcuts, and formula autocomplete.
+- **`biosheet-core`**: Standalone, decoupled Rust crate with pure mathematical routines and zero UI dependencies.
+- **`biosheet-server`**: High-performance Axum daemon embedding the production React frontend via `rust-embed`.
+- **`biosheet-desktop`**: Responsive React spreadsheet interface supporting light (*"Paper Clean"*) and dark (*"Lab Dark"*) modes.
 
 ---
 
@@ -96,15 +105,19 @@ Expressions are parsed into an Abstract Syntax Tree (AST) and resolved using **K
 
 ---
 
-## 📦 Installation & Deployment
+## 📦 Installation & Downloads
+
+Download the latest binaries directly from [GitHub Releases](https://github.com/Rohith-AM/Biosheet/releases).
 
 ### Linux (Ubuntu / Debian / Mint)
-Download the Debian package from [Releases](../../releases) or build locally:
 ```bash
-# 1-Click Debian Package Install (885 KB)
+# Install both Native GPU (biosheet-native) & Web Desktop (biosheet):
 sudo dpkg -i biosheet_2.0.0_amd64.deb
 
-# Launch BioSheet from terminal or desktop menu:
+# Launch Pure Rust GPU Edition (~15 MB RAM, 120 FPS):
+biosheet-native
+
+# Or launch Embedded Web Desktop Edition:
 biosheet --open
 ```
 
@@ -114,9 +127,10 @@ tar -xzf biosheet-2.0-linux-x86_64.tar.gz
 ./install.sh
 ```
 
-### Windows (.exe)
-Download `biosheet-windows-x86_64.exe` from [GitHub Releases](../../releases).  
-*Double-click to launch — it runs the embedded Rust daemon and opens your default browser instantly.*
+### Windows (`.exe`)
+Download from [GitHub Releases](https://github.com/Rohith-AM/Biosheet/releases):
+- **`biosheet-native-windows-x86_64.exe`** — Pure Rust GPU desktop app (recommended)
+- **`biosheet-windows-x86_64.exe`** — Embedded server + web desktop UI
 
 ---
 
@@ -124,23 +138,20 @@ Download `biosheet-windows-x86_64.exe` from [GitHub Releases](../../releases).
 
 ### Prerequisites
 - [Rust toolchain](https://rustup.rs/) (1.75+)
-- [Node.js](https://nodejs.org/) (v18+)
+- [Node.js](https://nodejs.org/) (v18+, only needed for `biosheet-server`)
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/rohith/biosheet.git
-cd biosheet
+git clone https://github.com/Rohith-AM/Biosheet.git
+cd Biosheet
 
-# 2. Build production frontend
-cd biosheet-desktop
-npm install
-npm run build
-cd ..
+# 2. Build & run Pure Rust GPU Edition
+cargo build --release -p biosheet-native
+./target/release/biosheet-native
 
-# 3. Compile standalone release binary
+# 3. (Optional) Build Web Desktop Edition
+cd biosheet-desktop && npm install && npm run build && cd ..
 cargo build --release -p biosheet-server
-
-# 4. Run binary (with auto-browser launch)
 ./target/release/biosheet-server --open
 ```
 
