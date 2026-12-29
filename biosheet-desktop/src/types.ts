@@ -26,3 +26,14 @@ export interface FormulaDefinition {
 export type AppTheme = 'dark' | 'light';
 
 export type PrecisionMode = 'standard_17' | 'ultra_21';
+
+export type EngineType = 'rust_kernel' | 'rust_wasm' | 'local_fallback';
+
+export interface SavedFile {
+  id: string;
+  name: string;
+  format: 'biosheet' | 'csv';
+  savedAt: string;
+  grid: GridMap;
+  precisionMode: PrecisionMode;
+}

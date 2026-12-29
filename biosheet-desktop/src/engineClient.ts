@@ -1,10 +1,22 @@
-import { GridMap, PrecisionMode } from './types';
+import { GridMap, PrecisionMode, EngineType } from './types';
+import initWasm, { batch_recalculate_wasm } from './wasm/biosheet_wasm';
 
 const API_BASE = 'http://127.0.0.1:4567/api';
 
+let wasmInitPromise: Promise<boolean> | null = null;
+
+async function ensureWasmReady(): Promise<boolean> {
+  if (!wasmInitPromise) {
+    wasmInitPromise = initWasm()
+      .then(() => true)
+      .catch(() => false);
+  }
+  return wasmInitPromise;
+}
+
 export interface RecalcResult {
   updatedGrid: GridMap;
-  engine: 'rust_kernel' | 'local_fallback';
+  engine: EngineType;
   latencyMs: number;
 }
 
@@ -229,7 +241,59 @@ const isLocalHost =
     // Daemon unavailable; gracefully fallback to built-in client evaluation
   }
 
-  // Client-side fallback evaluator
+  // 2. Real compiled Rust `biosheet-core` via WebAssembly (runs in EVERY browser, zero server!)
+  const wasmReady = await ensureWasmReady();
+  if (wasmReady) {
+    try {
+      const wasmStart = performance.now();
+      const rawJson = batch_recalculate_wasm(JSON.stringify({ formulas, raw_values }));
+      const data = JSON.parse(rawJson);
+      const updated: GridMap = { ...grid };
+
+      for (const [key, numVal] of Object.entries((data.calculated || {}) as Record<string, number>)) {
+        updated[key] = {
+          ...updated[key],
+          numericValue: numVal,
+          value: formatScientificNumber(numVal, precisionMode),
+          error: undefined,
+        };
+      }
+
+      for (const [key, errMsg] of Object.entries((data.errors || {}) as Record<string, string>)) {
+        const rawFormula = formulas[key] || '';
+        const match = rawFormula.match(/UNIPROT\s*\(\s*["']?([A-Z0-9_]+)["']?(?:\s*,\s*["']?([A-Z_]+)["']?)?\s*\)/i);
+        if (match) {
+          const acc = match[1].toUpperCase();
+          const field = (match[2] || 'name').toLowerCase();
+          const info = uniprotCache.get(acc);
+          if (info && !info.error) {
+            const val = info[field] ?? info.name ?? 'N/A';
+            const num = typeof val === 'number' ? val : parseFloat(String(val));
+            updated[key] = {
+              ...updated[key],
+              value: String(val),
+              numericValue: isNaN(num) ? undefined : num,
+              error: undefined,
+            };
+            continue;
+          }
+        }
+
+        updated[key] = {
+          ...updated[key],
+          value: errMsg,
+          error: errMsg,
+        };
+      }
+
+      const latencyMs = Math.round((performance.now() - wasmStart) * 100) / 100;
+      return { updatedGrid: updated, engine: 'rust_wasm', latencyMs };
+    } catch {
+      // Fall through to JS fallback only if WASM invocation fails
+    }
+  }
+
+  // 3. Client-side fallback evaluator (only if WASM is unavailable)
   const updated: GridMap = { ...grid };
   for (const [key, cell] of Object.entries(grid)) {
     if (cell.raw.startsWith('=')) {

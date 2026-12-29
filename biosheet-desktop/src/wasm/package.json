@@ -1,0 +1,17 @@
+{
+  "name": "biosheet-wasm",
+  "type": "module",
+  "description": "WebAssembly bindings for BioSheet Core mathematical engine",
+  "version": "0.1.0",
+  "license": "MIT",
+  "files": [
+    "biosheet_wasm_bg.wasm",
+    "biosheet_wasm.js",
+    "biosheet_wasm.d.ts"
+  ],
+  "main": "biosheet_wasm.js",
+  "types": "biosheet_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

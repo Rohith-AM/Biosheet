@@ -1,5 +1,5 @@
 import React from 'react';
-import { SelectionRange, GridMap, AppTheme, PrecisionMode } from '../types';
+import { SelectionRange, GridMap, AppTheme, PrecisionMode, EngineType } from '../types';
 import { coordToA1 } from '../engineClient';
 import { Activity, Zap } from 'lucide-react';
 
@@ -7,7 +7,7 @@ interface StatusBarProps {
   grid: GridMap;
   selectionRange: SelectionRange | null;
   activeCell: string;
-  engine: 'rust_kernel' | 'local_fallback';
+  engine: EngineType;
   latencyMs: number;
   theme: AppTheme;
   precisionMode: PrecisionMode;
@@ -164,7 +164,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           <span>
             Kernel:{' '}
             <span className={`font-bold ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
-              {engine === 'rust_kernel' ? 'Rust Daemon' : 'Client Local'}
+              {engine === 'rust_kernel'
+                ? 'Rust Daemon'
+                : engine === 'rust_wasm'
+                ? 'Rust WASM'
+                : 'Client Local'}
             </span>
           </span>
           <span>•</span>

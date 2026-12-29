@@ -14,12 +14,14 @@ import {
   FolderOpen,
   Zap,
 } from 'lucide-react';
-import { PRESETS } from '../presets';
 import { FORMULA_CATALOG } from '../formulas';
-import { AppTheme, PrecisionMode } from '../types';
+import { AppTheme, PrecisionMode, EngineType, SavedFile } from '../types';
 
 interface ToolbarProps {
-  onLoadPreset: (id: string) => void;
+  savedFiles: SavedFile[];
+  onLoadSavedFile: (id: string) => void;
+  onDeleteSavedFile: (id: string) => void;
+  onSaveCurrentToDevice: () => void;
   onClear: () => void;
   onRecalculate: () => void;
   onOpenChart: () => void;
@@ -28,7 +30,7 @@ interface ToolbarProps {
   onExportBiosheet: () => void;
   onImportBiosheet: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onInsertFormula: (syntax: string) => void;
-  engine: 'rust_kernel' | 'local_fallback';
+  engine: EngineType;
   latencyMs: number;
   theme: AppTheme;
   onToggleTheme: () => void;
@@ -37,7 +39,10 @@ interface ToolbarProps {
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
-  onLoadPreset,
+  savedFiles,
+  onLoadSavedFile,
+  onDeleteSavedFile,
+  onSaveCurrentToDevice,
   onClear,
   onRecalculate,
   onOpenChart,
@@ -54,6 +59,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onTogglePrecision,
 }) => {
   const [showFormulaCatalog, setShowFormulaCatalog] = useState(false);
+  const [showSavedFiles, setShowSavedFiles] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   const isLight = theme === 'light';
@@ -90,28 +96,86 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
           <div className={`h-4 w-px mx-1 ${isLight ? 'bg-slate-300' : 'bg-slate-700'}`} />
 
-          {/* Preset Selector */}
+          {/* Saved Files on Device (Upload / Reopen / Delete) */}
           <div className="relative">
-            <select
-              className={`text-xs rounded px-2.5 py-1.5 cursor-pointer outline-none border transition-colors ${
-                isLight
-                  ? 'bg-slate-100 hover:bg-slate-50 text-slate-800 border-slate-300 focus:border-emerald-500'
-                  : 'bg-slate-800 hover:bg-slate-750 text-slate-300 border-slate-700 focus:border-emerald-500'
+            <button
+              onClick={() => setShowSavedFiles((s) => !s)}
+              className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded border transition-colors ${
+                showSavedFiles
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : isLight
+                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
               }`}
-              onChange={(e) => {
-                if (e.target.value) onLoadPreset(e.target.value);
-              }}
-              defaultValue=""
+              title="Manage files saved on this device"
             >
-              <option value="" disabled>
-                📂 Load Dataset Preset...
-              </option>
-              {PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.category}] {p.title}
-                </option>
-              ))}
-            </select>
+              <FolderOpen className="w-3.5 h-3.5 text-amber-500" />
+              <span>Saved Files ({savedFiles.length})</span>
+            </button>
+
+            {showSavedFiles && (
+              <div
+                className={`absolute left-0 mt-1.5 w-72 rounded-md border shadow-xl z-50 overflow-hidden ${
+                  isLight
+                    ? 'bg-white border-slate-300 text-slate-800'
+                    : 'bg-slate-900 border-slate-700 text-slate-200'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-between px-3 py-2 border-b text-[11px] font-semibold ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950 border-slate-800'
+                  }`}
+                >
+                  <span>Device Files</span>
+                  <button
+                    onClick={() => {
+                      onSaveCurrentToDevice();
+                    }}
+                    className="text-emerald-500 hover:text-emerald-400 font-medium"
+                  >
+                    + Save Current
+                  </button>
+                </div>
+
+                {savedFiles.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-[11px] text-slate-500">
+                    No saved files yet. Open a <strong>.biosheet</strong> or <strong>.csv</strong> file from your device.
+                  </div>
+                ) : (
+                  <ul className="max-h-64 overflow-y-auto divide-y divide-slate-800/40">
+                    {savedFiles.map((file) => (
+                      <li
+                        key={file.id}
+                        className={`flex items-center justify-between px-3 py-2 text-xs transition-colors ${
+                          isLight ? 'hover:bg-slate-100' : 'hover:bg-slate-800'
+                        }`}
+                      >
+                        <button
+                          onClick={() => {
+                            onLoadSavedFile(file.id);
+                            setShowSavedFiles(false);
+                          }}
+                          className="flex-1 text-left truncate pr-2"
+                          title={`Load ${file.name}`}
+                        >
+                          <div className="font-medium truncate">{file.name}</div>
+                          <div className="text-[10px] text-slate-500 uppercase">
+                            {file.format} • {new Date(file.savedAt).toLocaleDateString()}
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => onDeleteSavedFile(file.id)}
+                          className="p-1 rounded text-slate-500 hover:text-rose-500 hover:bg-rose-500/10"
+                          title={`Delete ${file.name} from device`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Quick Scientific Function Insertion Menu */}
@@ -268,7 +332,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           {/* Engine Status Badge */}
           <div
             className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded border font-mono ${
-              engine === 'rust_kernel'
+              engine === 'rust_kernel' || engine === 'rust_wasm'
                 ? isLight
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                   : 'bg-emerald-950/70 text-emerald-300 border-emerald-800'
@@ -279,11 +343,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             title={
               engine === 'rust_kernel'
                 ? 'Connected to compiled Rust Neumaier Kernel on localhost:4567'
+                : engine === 'rust_wasm'
+                ? 'Running real compiled Rust biosheet-core via WebAssembly in your browser'
                 : 'Using in-browser client fallback kernel'
             }
           >
             <Cpu className="w-3.5 h-3.5" />
-            <span>{engine === 'rust_kernel' ? 'Rust Core' : 'Client Mode'}</span>
+            <span>
+              {engine === 'rust_kernel'
+                ? 'Rust Core'
+                : engine === 'rust_wasm'
+                ? 'Rust WASM'
+                : 'Client Mode'}
+            </span>
             <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               ({latencyMs}ms)
             </span>

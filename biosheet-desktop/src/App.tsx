@@ -1,27 +1,88 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { GridMap, SelectionRange, AppTheme, PrecisionMode } from './types';
+import { GridMap, SelectionRange, AppTheme, PrecisionMode, EngineType, SavedFile } from './types';
 import { Toolbar } from './components/Toolbar';
 import { FormulaBar } from './components/FormulaBar';
 import { SpreadsheetGrid } from './components/SpreadsheetGrid';
 import { StatusBar } from './components/StatusBar';
 import { ChartModal } from './components/ChartModal';
-import { PRESETS } from './presets';
 import { recalculateGrid, coordToA1 } from './engineClient';
 
+const STORAGE_KEY = 'biosheet_saved_files_v1';
+
+function loadSavedFilesFromStorage(): SavedFile[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export const App: React.FC = () => {
-  const [grid, setGrid] = useState<GridMap>(() => PRESETS[0].data);
-  const [activeCell, setActiveCell] = useState<string>('B12');
-  const [selectionRange, setSelectionRange] = useState<SelectionRange | null>({
-    startCol: 1,
-    startRow: 1,
-    endCol: 1,
-    endRow: 8,
-  });
-  const [engine, setEngine] = useState<'rust_kernel' | 'local_fallback'>('rust_kernel');
-  const [latencyMs, setLatencyMs] = useState<number>(0.15);
+  const [grid, setGrid] = useState<GridMap>({});
+  const [activeCell, setActiveCell] = useState<string>('A1');
+  const [selectionRange, setSelectionRange] = useState<SelectionRange | null>(null);
+  const [savedFiles, setSavedFiles] = useState<SavedFile[]>(() => loadSavedFilesFromStorage());
+  const [engine, setEngine] = useState<EngineType>('rust_wasm');
+  const [latencyMs, setLatencyMs] = useState<number>(0);
   const [theme, setTheme] = useState<AppTheme>('dark');
   const [precisionMode, setPrecisionMode] = useState<PrecisionMode>('standard_17');
   const [isChartOpen, setIsChartOpen] = useState(false);
+
+  const persistSavedFiles = (files: SavedFile[]) => {
+    setSavedFiles(files);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(files));
+    } catch {
+      alert('Device storage is full. Delete some old saved files to save new ones.');
+    }
+  };
+
+  const saveFileToDevice = (
+    name: string,
+    format: 'biosheet' | 'csv',
+    fileGrid: GridMap,
+    mode: PrecisionMode
+  ) => {
+    const entry: SavedFile = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      format,
+      savedAt: new Date().toISOString(),
+      grid: fileGrid,
+      precisionMode: mode,
+    };
+    const next = [entry, ...savedFiles.filter((f) => f.name !== name)];
+    persistSavedFiles(next);
+  };
+
+  const handleLoadSavedFile = async (id: string) => {
+    const found = savedFiles.find((f) => f.id === id);
+    if (!found) return;
+    setGrid(found.grid);
+    setPrecisionMode(found.precisionMode);
+    setActiveCell('A1');
+    setSelectionRange(null);
+    await runRecalc(found.grid, found.precisionMode);
+  };
+
+  const handleDeleteSavedFile = (id: string) => {
+    const next = savedFiles.filter((f) => f.id !== id);
+    persistSavedFiles(next);
+  };
+
+  const handleSaveCurrentToDevice = () => {
+    if (Object.keys(grid).length === 0) {
+      alert('Grid is empty. Add data before saving.');
+      return;
+    }
+    const defaultName = `sheet_${new Date().toISOString().slice(0, 10)}.biosheet`;
+    const name = window.prompt('Enter a name for this saved sheet:', defaultName)?.trim();
+    if (!name) return;
+    saveFileToDevice(name, 'biosheet', grid, precisionMode);
+  };
 
   const runRecalc = useCallback(
     async (currentGrid: GridMap, mode: PrecisionMode = precisionMode) => {
@@ -33,9 +94,9 @@ export const App: React.FC = () => {
     [precisionMode]
   );
 
-  // Initial calculation pass on load
+  // Initialize engine status cleanly on empty sheet load
   useEffect(() => {
-    runRecalc(grid, precisionMode);
+    runRecalc({}, precisionMode);
   }, []);
 
   const handleTogglePrecision = () => {
@@ -55,15 +116,6 @@ export const App: React.FC = () => {
     };
     setGrid(nextGrid);
     await runRecalc(nextGrid, precisionMode);
-  };
-
-  const handleLoadPreset = async (presetId: string) => {
-    const preset = PRESETS.find((p) => p.id === presetId);
-    if (preset) {
-      setGrid(preset.data);
-      setActiveCell('B2');
-      await runRecalc(preset.data, precisionMode);
-    }
   };
 
   const handleClear = () => {
@@ -112,6 +164,7 @@ export const App: React.FC = () => {
           setPrecisionMode(nextMode);
           if (data.activeCell) setActiveCell(data.activeCell);
           if (data.selectionRange) setSelectionRange(data.selectionRange);
+          saveFileToDevice(file.name, 'biosheet', nextGrid, nextMode);
           await runRecalc(nextGrid, nextMode);
         } else {
           alert('Invalid .biosheet project format');
@@ -189,6 +242,7 @@ export const App: React.FC = () => {
       }
 
       setGrid(nextGrid);
+      saveFileToDevice(file.name, 'csv', nextGrid, precisionMode);
       await runRecalc(nextGrid, precisionMode);
     };
     reader.readAsText(file);
@@ -206,7 +260,10 @@ export const App: React.FC = () => {
     >
       {/* Top Scientific Toolbar */}
       <Toolbar
-        onLoadPreset={handleLoadPreset}
+        savedFiles={savedFiles}
+        onLoadSavedFile={handleLoadSavedFile}
+        onDeleteSavedFile={handleDeleteSavedFile}
+        onSaveCurrentToDevice={handleSaveCurrentToDevice}
         onClear={handleClear}
         onRecalculate={() => runRecalc(grid, precisionMode)}
         onOpenChart={() => setIsChartOpen(true)}
