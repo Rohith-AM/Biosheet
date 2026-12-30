@@ -30,8 +30,8 @@
 │  └──────────────────────────────────────────────────────────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │ 2. Numerical Precision Kernel                                    │  │
-│  │    • Kahan & Neumaier compensated summation (zero drift)        │  │
-│  │    • Welford's two-pass algorithm for variance & covariance       │  │
+│  │    • Kahan & Neumaier compensated summation (zero drift)         │  │
+│  │    • Welford's two-pass algorithm for variance & covariance      │  │
 │  │    • High-order numerical quadrature & special functions (Gamma) │  │
 │  └──────────────────────────────────────────────────────────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
