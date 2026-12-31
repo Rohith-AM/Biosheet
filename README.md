@@ -107,7 +107,7 @@ Expressions are parsed into an Abstract Syntax Tree (AST) and resolved using **K
 
 ## 📦 Installation & Downloads
 
-Download the latest binaries directly from [GitHub Releases](https://github.com/Rohith-AM/Biosheet/releases).
+Download the latest binaries directly from [GitHub Releases](https://github.com/ZiyalORG/Biosheet/releases).
 
 ### Linux (Ubuntu / Debian / Mint)
 ```bash
@@ -128,7 +128,7 @@ tar -xzf biosheet-2.0-linux-x86_64.tar.gz
 ```
 
 ### Windows (`.exe`)
-Download from [GitHub Releases](https://github.com/Rohith-AM/Biosheet/releases):
+Download from [GitHub Releases](https://github.com/ZiyalORG/Biosheet/releases):
 - **`biosheet-native-windows-x86_64.exe`** — Pure Rust GPU desktop app (recommended)
 - **`biosheet-windows-x86_64.exe`** — Embedded server + web desktop UI
 
@@ -142,7 +142,7 @@ Download from [GitHub Releases](https://github.com/Rohith-AM/Biosheet/releases):
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/Rohith-AM/Biosheet.git
+git clone https://github.com/ZiyalORG/Biosheet.git
 cd Biosheet
 
 # 2. Build & run Pure Rust GPU Edition
